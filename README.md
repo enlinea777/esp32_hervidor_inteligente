@@ -4,6 +4,16 @@ Control inteligente de un hervidor eléctrico doméstico mediante ESP32-S2 Mini,
 
 ---
 
+## Todo es en base a que las resistencias 
+
+- esto en base a un problema con el [hervidor](https://www.mercadolibre.cl/hervidor-de-agua-termo-electrico-agua-hervidor-68-litros/up/MLCU3155747214) ya que la resistencia con la que vienen estos hervidores fallan mucho dado que no tienen limite ni control de calefaccion.
+con este proyecto el elemento calefactor esta bien y protegido.
+
+[Resistencia Aliexpress](https://es.aliexpress.com/item/32760486860.html?spm=a2g0o.order_list.order_list_main.83.690b194dW7rTvO&gatewayAdapt=glo2esp)
+
+[referencia](https://es.aliexpress.com/w/wholesale-Elemento-Calentador-de-banda-delgada-para-electrod.html?spm=a2g0o.detail.search.0)
+
+----
 ## 📋 Características
 
 - ✅ **Doble termistor NTC** (GPIO4 y GPIO5) para lectura redundante de temperatura
@@ -405,3 +415,38 @@ Proyecto desarrollado por **ACNXD** — Febrero 2026
 - [ESPAsyncWebServer](https://github.com/me-no-dev/ESPAsyncWebServer)
 - [ArduinoJson](https://arduinojson.org/)
 - [LittleFS ESP32](https://github.com/lorol/LITTLEFS)
+
+---
+
+## 📷 Galería
+
+### Fecha de compra 12 Septiempbre 2025 - falla del hervidor en noviembre
+
+| | |
+|---|---|
+| ![](imagenes/IMG_20250912_211226539_HDR.jpg) | ![](imagenes/IMG_20250912_211229970_HDR.jpg) |
+
+### Diciembre 2025 — Recambio inicial contra el anterior, fecha de compra 
+
+| | |
+|---|---|
+| ![](imagenes/IMG_20251227_150319862_HDR.jpg) | ![](imagenes/IMG_20251227_150333460_HDR.jpg) |
+
+### Febrero 2026 — a solo 2 meces se quemo en su circunferencia por falta de contacto y falta de restriccion en el elemento calefactor.  
+
+| | |
+|---|---|
+| ![](imagenes/IMG_20260221_215827177_HDR.jpg) | ![](imagenes/IMG_20260221_215830974_HDR.jpg) |
+| ![](imagenes/IMG_20260221_215837743_HDR.jpg) | ![](imagenes/IMG_20260221_215851614_HDR.jpg) |
+
+### Febrero 2026 — Resultado final, algo burdo pero funcional, 2 termistores, un ssr de 40A y una fuente de poder de un cargador para celulares.
+
+| | |
+|---|---|
+| ![](imagenes/IMG_20260222_025433475_HDR.jpg) | ![](imagenes/IMG_20260222_025437513_HDR.jpg) |
+| ![](imagenes/IMG_20260222_025443919_HDR.jpg) | |
+
+
+
+
+
