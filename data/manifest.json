@@ -1,0 +1,26 @@
+{
+  "name": "Monitor ACNXD",
+  "short_name": "ACNXD",
+  "description": "Monitor de Temperatura y Control de Ventiladores",
+  "start_url": "/monitor.html",
+  "display": "standalone",
+  "background_color": "#667eea",
+  "theme_color": "#667eea",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["utilities", "productivity"],
+  "lang": "es-ES"
+}

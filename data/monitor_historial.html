@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Historial - Hervidor ACNXD</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+  <style>
+    :root{--primary:#c0392b;--secondary:#8e44ad;--accent:#3498db;--success:#27ae60;--warning:#f39c12;--light:#ecf0f1}
+    body{background:var(--light);font-family:'Segoe UI',sans-serif;min-height:100vh}
+    .navbar-custom{background:linear-gradient(135deg,var(--primary),var(--secondary));box-shadow:0 2px 10px rgba(0,0,0,.1)}
+    .dashboard-card{background:white;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.1);padding:25px;margin-bottom:20px;border-left:4px solid var(--accent)}
+    .filter-card,.stat-card{background:white;border-radius:8px;padding:20px;margin-bottom:20px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+    .stat-card{text-align:center;transition:transform .2s}.stat-card:hover{transform:translateY(-5px)}
+    .stat-value{font-size:2rem;font-weight:bold;color:var(--primary)}
+    .stat-label{font-size:.9rem;color:#7f8c8d;margin-top:5px}
+    .stat-icon{font-size:2.5rem;color:var(--accent);margin-bottom:10px}
+    .chart-container{position:relative;height:380px;margin:20px 0}
+    .table-custom{font-size:.9rem}.table-custom thead{background:var(--primary);color:white}
+    .loading-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;justify-content:center;align-items:center;z-index:9999}
+    .date-range-info{background:#e8f4f8;padding:10px;border-radius:5px;margin-top:10px;font-size:.9rem}
+  </style>
+</head>
+<body>
+  <div class="loading-overlay" id="loadingOverlay" style="display:none">
+    <div class="text-center"><i class="fas fa-spinner fa-spin fa-3x text-white"></i><p class="text-white mt-3">Cargando...</p></div>
+  </div>
+
+  <nav class="navbar navbar-dark navbar-custom">
+    <div class="container-fluid">
+      <span class="navbar-brand mb-0 h1"><i class="fas fa-chart-line"></i> Historial - Hervidor ACNXD</span>
+      <div>
+        <button class="btn btn-light btn-sm me-1" onclick="location.href='/monitor.html'"><i class="fas fa-tachometer-alt"></i> Monitor</button>
+        <button class="btn btn-light btn-sm" onclick="location.href='/'"><i class="fas fa-home"></i> Inicio</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container-fluid mt-4">
+
+    <!-- Filtros -->
+    <div class="filter-card">
+      <h5><i class="fas fa-filter"></i> Filtros</h5><hr>
+      <div class="row">
+        <div class="col-md-3"><label class="form-label">Fecha Inicio</label><input type="datetime-local" class="form-control" id="fechaInicio"></div>
+        <div class="col-md-3"><label class="form-label">Fecha Fin</label><input type="datetime-local" class="form-control" id="fechaFin"></div>
+        <div class="col-md-2">
+          <label class="form-label">Rango Rápido</label>
+          <select class="form-select" id="rangoRapido" onchange="aplicarRangoRapido()">
+            <option value="">Personalizado</option><option value="1h">Última hora</option>
+            <option value="6h">6 horas</option><option value="24h" selected>Último día</option>
+            <option value="7d">Semana</option><option value="all">Todo</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Tipo</label>
+          <select class="form-select" id="tipoDatos">
+            <option value="all">Todos</option><option value="temp">Solo Temperatura</option><option value="events">Solo Eventos</option>
+          </select>
+        </div>
+        <div class="col-md-2 d-flex align-items-end gap-1">
+          <button class="btn btn-danger flex-grow-1" onclick="aplicarFiltro()"><i class="fas fa-search"></i> Filtrar</button>
+          <button class="btn btn-secondary flex-shrink-0" onclick="cargarDatos()" title="Recargar"><i class="fas fa-sync-alt"></i></button>
+        </div>
+      </div>
+      <div class="date-range-info mt-3" id="dateRangeInfo" style="display:none">
+        <i class="fas fa-info-circle"></i> <strong id="rangeStart">--</strong> → <strong id="rangeEnd">--</strong>
+        (<span id="totalRecords">0</span> registros)
+      </div>
+    </div>
+
+    <!-- Estadísticas -->
+    <div class="row">
+      <div class="col-md-3"><div class="stat-card">
+        <i class="fas fa-thermometer-half stat-icon" style="color:#e74c3c"></i>
+        <div class="stat-value" id="t1Promedio">--°C</div><div class="stat-label">T1 Promedio</div>
+      </div></div>
+      <div class="col-md-3"><div class="stat-card">
+        <i class="fas fa-thermometer-full stat-icon" style="color:#3498db"></i>
+        <div class="stat-value" id="t2Promedio">--°C</div><div class="stat-label">T2 Promedio</div>
+      </div></div>
+      <div class="col-md-3"><div class="stat-card">
+        <i class="fas fa-arrow-up stat-icon" style="color:#f39c12"></i>
+        <div class="stat-value" id="tempMaxima">--°C</div><div class="stat-label">Temperatura Máxima</div>
+      </div></div>
+      <div class="col-md-3"><div class="stat-card">
+        <i class="fas fa-bolt stat-icon" style="color:#27ae60"></i>
+        <div class="stat-value" id="tiempoSSR">--min</div><div class="stat-label">Tiempo SSR Activo</div>
+      </div></div>
+    </div>
+
+    <!-- Gráfico de temperatura -->
+    <div class="dashboard-card">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5><i class="fas fa-chart-area"></i> Temperatura T1 y T2</h5>
+        <button class="btn btn-sm btn-outline-primary" onclick="exportarImagen('tempChart','temperatura')"><i class="fas fa-download"></i> Exportar</button>
+      </div>
+      <div class="chart-container"><canvas id="tempChart"></canvas></div>
+    </div>
+
+    <!-- Gráfico de PID/SSR -->
+    <div class="dashboard-card">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5><i class="fas fa-chart-line"></i> Potencia PID y Estado SSR</h5>
+        <button class="btn btn-sm btn-outline-primary" onclick="exportarImagen('pidChart','pid')"><i class="fas fa-download"></i> Exportar</button>
+      </div>
+      <div class="chart-container"><canvas id="pidChart"></canvas></div>
+    </div>
+
+    <!-- Tabla -->
+    <div class="dashboard-card">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5><i class="fas fa-table"></i> Datos Detallados</h5>
+        <div>
+          <button class="btn btn-sm btn-success me-1" onclick="exportarCSV()"><i class="fas fa-file-csv"></i> CSV</button>
+          <button class="btn btn-sm btn-danger" onclick="borrarHistorial()"><i class="fas fa-trash"></i> Borrar</button>
+        </div>
+      </div>
+      <div class="table-responsive" style="max-height:500px;overflow-y:auto">
+        <table class="table table-hover table-custom">
+          <thead class="sticky-top">
+            <tr><th>Fecha/Hora</th><th>T1 (°C)</th><th>T2 (°C)</th><th>SSR</th><th>PID (%)</th><th>Sistema</th><th>Ebullición</th></tr>
+          </thead>
+          <tbody id="tablaDatos"><tr><td colspan="7" class="text-center text-muted"><i class="fas fa-inbox fa-2x"></i><br>Sin datos</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Eventos -->
+    <div class="dashboard-card">
+      <h5><i class="fas fa-list"></i> Eventos</h5>
+      <div id="eventosLista" class="mt-3"><p class="text-muted text-center">Sin eventos</p></div>
+    </div>
+
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+  let tempChart, pidChart;
+  let allData=[], filteredData=[];
+
+  document.addEventListener('DOMContentLoaded',()=>{initCharts();setDefaultDateRange();cargarDatos()});
+
+  function setDefaultDateRange(){
+    const now=new Date(),ayer=new Date(now-86400000);
+    document.getElementById('fechaFin').value=fmtLocal(now);
+    document.getElementById('fechaInicio').value=fmtLocal(ayer);
+    document.getElementById('rangoRapido').value='24h';
+  }
+  function fmtLocal(d){
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  }
+  function aplicarRangoRapido(){
+    const r=document.getElementById('rangoRapido').value,now=new Date();
+    const map={i1h:3600000,'6h':21600000,'24h':86400000,'7d':604800000};
+    let start=r==='all'?new Date(0):new Date(now-(map[r]||86400000));
+    document.getElementById('fechaInicio').value=fmtLocal(start);
+    document.getElementById('fechaFin').value=fmtLocal(now);
+  }
+
+  function initCharts(){
+    const ctxT=document.getElementById('tempChart').getContext('2d');
+    tempChart=new Chart(ctxT,{type:'line',
+      data:{datasets:[
+        {label:'T1 °C',data:[],borderColor:'#e74c3c',backgroundColor:'rgba(231,76,60,.1)',borderWidth:2,tension:.4,fill:true},
+        {label:'T2 °C',data:[],borderColor:'#3498db',backgroundColor:'rgba(52,152,219,.1)',borderWidth:2,tension:.4,fill:true}
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:true,position:'top'},tooltip:{mode:'index',intersect:false}},
+        scales:{
+          x:{type:'time',time:{unit:'minute',displayFormats:{minute:'HH:mm'}},title:{display:true,text:'Tiempo'}},
+          y:{title:{display:true,text:'Temperatura (°C)'},beginAtZero:false}
+        },interaction:{mode:'nearest',axis:'x',intersect:false}
+      }
+    });
+    const ctxP=document.getElementById('pidChart').getContext('2d');
+    pidChart=new Chart(ctxP,{type:'line',
+      data:{datasets:[
+        {label:'PID (%)',data:[],borderColor:'#2ecc71',backgroundColor:'rgba(46,204,113,.1)',borderWidth:2,tension:0,fill:true,stepped:true,yAxisID:'yp'},
+        {label:'SSR (0/1)',data:[],borderColor:'#e74c3c',backgroundColor:'rgba(231,76,60,.2)',borderWidth:1,tension:0,fill:true,stepped:true,yAxisID:'ys'}
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:true,position:'top'}},
+        scales:{
+          x:{type:'time',time:{unit:'minute',displayFormats:{minute:'HH:mm'}},title:{display:true,text:'Tiempo'}},
+          yp:{type:'linear',position:'left',min:0,max:100,title:{display:true,text:'PID (%)'}},
+          ys:{type:'linear',position:'right',min:0,max:1.2,title:{display:true,text:'SSR'},grid:{drawOnChartArea:false}}
+        }
+      }
+    });
+  }
+
+  async function cargarDatos(){
+    document.getElementById('loadingOverlay').style.display='flex';
+    try{
+      const r=await fetch('/temp_log.txt');
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      allData=parsearLog(await r.text());
+      ajustarRango();filtrarDatos();actualizarUI();
+      document.getElementById('dateRangeInfo').style.display='block';
+    }catch(e){alert('Error cargando historial: '+e.message)}
+    finally{document.getElementById('loadingOverlay').style.display='none'}
+  }
+
+  function parsearLog(raw){
+    const lines=raw.trim().split('\n');
+    let lastMs=null;
+    for(let i=lines.length-1;i>=0;i--){
+      const p=lines[i].trim().split(',');
+      if(p.length<2)continue;
+      const ms=parseInt(p[0]);
+      if(!isNaN(ms)&&ms>0&&!isNaN(parseFloat(p[1]))){lastMs=ms;break}
+    }
+    const offset=lastMs!=null?(Date.now()-lastMs):0;
+    const data=[];
+    lines.forEach(line=>{
+      line=line.trim();if(!line)return;
+      const p=line.split(',');if(p.length<2)return;
+      const ms=parseInt(p[0]);if(isNaN(ms))return;
+      const t=new Date(offset+ms);
+      const f2=p[1];
+      if(f2==='EVENT'||f2==='MANUAL'||f2==='AUTO_MODE'||f2==='CONFIG_CHANGE'){
+        data.push({time:t,millis:ms,type:'event',eventType:f2,event:p[2]||'',details:p.slice(3).join(',')});
+      } else {
+        const t1=parseFloat(f2);if(isNaN(t1))return;
+        const t2=p.length>2?parseFloat(p[2]):0;
+        const ssr=p.length>3?parseInt(p[3])===1:false;
+        const pid=p.length>4?parseInt(p[4]):0;
+        const activo=p.length>5?parseInt(p[5])===1:false;
+        const ebull=p.length>6?parseInt(p[6])===1:false;
+        data.push({time:t,millis:ms,type:'data',t1,t2,ssr,pid,activo,ebull});
+      }
+    });
+    data.sort((a,b)=>a.millis-b.millis);
+    return data;
+  }
+
+  function ajustarRango(){
+    if(!allData.length)return;
+    const first=allData[0].time,last=allData[allData.length-1].time;
+    const ayer=new Date(Date.now()-86400000);
+    if(!allData.some(d=>d.time>=ayer)){
+      document.getElementById('fechaInicio').value=fmtLocal(first);
+      document.getElementById('fechaFin').value=fmtLocal(last);
+      document.getElementById('rangoRapido').value='all';
+    }
+  }
+
+  function aplicarFiltro(){if(!allData.length){alert('Sin datos. Recarga con ↺');return}filtrarDatos();actualizarUI()}
+
+  function filtrarDatos(){
+    const fi=document.getElementById('fechaInicio').value?new Date(document.getElementById('fechaInicio').value):new Date(0);
+    const ff=document.getElementById('fechaFin').value?new Date(document.getElementById('fechaFin').value):new Date();
+    const tipo=document.getElementById('tipoDatos').value;
+    filteredData=allData.filter(d=>{
+      if(d.time<fi||d.time>ff)return false;
+      if(tipo==='temp'&&d.type!=='data')return false;
+      if(tipo==='events'&&d.type!=='event')return false;
+      return true;
+    });
+    document.getElementById('rangeStart').textContent=fmtDate(fi);
+    document.getElementById('rangeEnd').textContent=fmtDate(ff);
+    document.getElementById('totalRecords').textContent=filteredData.length;
+  }
+
+  function actualizarUI(){actualizarEstadisticas();actualizarGraficos();actualizarTabla();actualizarEventos()}
+
+  function actualizarEstadisticas(){
+    const d=filteredData.filter(x=>x.type==='data');
+    if(!d.length){['t1Promedio','t2Promedio','tempMaxima','tiempoSSR'].forEach(id=>document.getElementById(id).textContent='--');return}
+    const avgT1=(d.reduce((s,x)=>s+x.t1,0)/d.length).toFixed(1);
+    const avgT2=(d.reduce((s,x)=>s+x.t2,0)/d.length).toFixed(1);
+    const maxT=Math.max(...d.map(x=>Math.max(x.t1,x.t2))).toFixed(1);
+    const ssrMin=((d.filter(x=>x.ssr).length*10)/60).toFixed(1);
+    document.getElementById('t1Promedio').textContent=avgT1+'°C';
+    document.getElementById('t2Promedio').textContent=avgT2+'°C';
+    document.getElementById('tempMaxima').textContent=maxT+'°C';
+    document.getElementById('tiempoSSR').textContent=ssrMin+' min';
+  }
+
+  function actualizarGraficos(){
+    const d=filteredData.filter(x=>x.type==='data').sort((a,b)=>a.time-b.time);
+    if(!d.length){
+      tempChart.data.datasets.forEach(s=>s.data=[]);tempChart.update('none');
+      pidChart.data.datasets.forEach(s=>s.data=[]);pidChart.update('none');return;
+    }
+    const rango=d[d.length-1].time-d[0].time;
+    let unit='minute',fmt='HH:mm';
+    if(rango>7*86400000){unit='day';fmt='dd/MM'}
+    else if(rango>86400000){unit='hour';fmt='dd/MM HH:mm'}
+    [tempChart,pidChart].forEach(c=>{c.options.scales.x.time.unit=unit;c.options.scales.x.time.displayFormats={[unit]:fmt}});
+    const step=Math.max(1,Math.ceil(d.length/800));
+    const dr=d.filter((_,i)=>i%step===0);
+    tempChart.data.datasets[0].data=dr.map(x=>({x:x.time,y:x.t1}));
+    tempChart.data.datasets[1].data=dr.map(x=>({x:x.time,y:x.t2}));
+    pidChart.data.datasets[0].data=dr.map(x=>({x:x.time,y:x.pid}));
+    pidChart.data.datasets[1].data=dr.map(x=>({x:x.time,y:x.ssr?1:0}));
+    tempChart.update('none');pidChart.update('none');
+  }
+
+  function actualizarTabla(){
+    const tbody=document.getElementById('tablaDatos');
+    const d=filteredData.filter(x=>x.type==='data');
+    if(!d.length){tbody.innerHTML='<tr><td colspan="7" class="text-center text-muted">Sin datos</td></tr>';return}
+    let html='';
+    d.slice(-100).reverse().forEach(x=>{
+      const ssrBadge=x.ssr?'<span class="badge bg-danger">ON</span>':'<span class="badge bg-secondary">OFF</span>';
+      const actBadge=x.activo?'<span class="badge bg-success">▶</span>':'<span class="badge bg-secondary">⏹</span>';
+      const ebullBadge=x.ebull?'<span class="badge bg-warning text-dark">♨</span>':'';
+      html+=`<tr><td>${fmtDate(x.time)}</td><td>${x.t1.toFixed(1)}</td><td>${x.t2.toFixed(1)}</td><td>${ssrBadge}</td><td>${x.pid}%</td><td>${actBadge}</td><td>${ebullBadge}</td></tr>`;
+    });
+    tbody.innerHTML=html;
+  }
+
+  function actualizarEventos(){
+    const evs=filteredData.filter(x=>x.type==='event').slice(-20).reverse();
+    const c=document.getElementById('eventosLista');
+    if(!evs.length){c.innerHTML='<p class="text-muted text-center">Sin eventos</p>';return}
+    const iconMap={MANUAL:['fa-hand-pointer','warning'],AUTO_MODE:['fa-sync-alt','info'],CONFIG_CHANGE:['fa-cog','primary'],EMERGENCIA_TEMP:['fa-exclamation-triangle','danger'],EBULLICION_DETECTADA:['fa-fire','success'],INICIO:['fa-play','success'],DETENIDO:['fa-stop','secondary']};
+    let html='<div class="list-group">';
+    evs.forEach(e=>{
+      const[icon,color]=iconMap[e.eventType]||['fa-info-circle','secondary'];
+      const text=e.eventType==='EBULLICION_DETECTADA'?'♨️ Ebullición detectada: '+e.event+'°C':
+                 e.eventType==='EMERGENCIA_TEMP'?'🚨 Emergencia temperatura: '+e.event+'°C':
+                 e.eventType==='INICIO'?'▶ Sistema iniciado':
+                 e.eventType==='DETENIDO'?'⏹ Sistema detenido':
+                 e.eventType==='MANUAL'?'🔧 Manual: '+e.event:
+                 e.eventType==='CONFIG_CHANGE'?'⚙️ Config: '+e.details:''+e.event;
+      html+=`<div class="list-group-item"><div class="d-flex w-100 justify-content-between"><h6 class="mb-1"><i class="fas ${icon} text-${color}"></i> ${text}</h6><small class="text-muted">${fmtDate(e.time)}</small></div></div>`;
+    });
+    html+='</div>';c.innerHTML=html;
+  }
+
+  function fmtDate(d){
+    if(!d||!(d instanceof Date))return'--';
+    return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
+  }
+
+  function exportarCSV(){
+    const d=filteredData.filter(x=>x.type==='data');
+    if(!d.length){alert('Sin datos');return}
+    let csv='Fecha/Hora,T1 (°C),T2 (°C),SSR,PID (%),Sistema,Ebullición\n';
+    d.forEach(x=>csv+=`"${fmtDate(x.time)}",${x.t1.toFixed(2)},${x.t2.toFixed(2)},${x.ssr?'ON':'OFF'},${x.pid},${x.activo?'1':'0'},${x.ebull?'1':'0'}\n`);
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
+    a.download='historial_hervidor_'+Date.now()+'.csv';a.click();
+  }
+
+  function exportarImagen(id,nombre){
+    const a=document.createElement('a');
+    a.href=document.getElementById(id).toDataURL('image/png');
+    a.download='grafico_'+nombre+'_'+Date.now()+'.png';a.click();
+  }
+
+  async function borrarHistorial(){
+    if(!confirm('¿Borrar todo el historial? No se puede deshacer.'))return;
+    try{
+      const r=await fetch('/clear_log');const j=await r.json();
+      if(j.status==='ok'){alert('Historial borrado');allData=[];filteredData=[];actualizarUI()}
+      else alert('Error al borrar');
+    }catch(e){alert('Error: '+e.message)}
+  }
+  </script>
+</body>
+</html>

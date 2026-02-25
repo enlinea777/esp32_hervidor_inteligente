@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Hervidor Inteligente - Monitor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#c0392b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hervidor ACNXD">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<style>
+body{background:linear-gradient(135deg,#c0392b 0%,#8e44ad 100%);min-height:100vh;padding:20px 0}
+.card{background:white;border-radius:15px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:20px;margin-bottom:20px}
+.temp-display{font-size:3.5em;font-weight:bold;text-align:center;margin:10px 0}
+.temp-cold{color:#3498db}.temp-normal{color:#2ecc71}.temp-hot{color:#e67e22}.temp-danger{color:#e74c3c}
+.status-badge{display:inline-block;padding:10px 20px;border-radius:25px;font-weight:bold;margin:6px}
+.ssr-on{background:#e74c3c;color:white;animation:pulse 1s infinite}
+.ssr-off{background:#95a5a6;color:white}
+.ebullicion{background:#27ae60;color:white;animation:pulse .8s infinite;font-size:1.1em}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+.chart-container{position:relative;height:280px;margin:15px 0}
+.control-panel{background:#f8f9fa;padding:15px;border-radius:10px;margin:15px 0}
+.btn-custom{border-radius:25px;padding:10px 25px;font-weight:bold;margin:5px}
+.info-box{text-align:center;padding:12px;background:#ecf0f1;border-radius:10px;margin:8px 0}
+.info-label{font-size:.85em;color:#7f8c8d;display:block}
+.info-value{font-size:1.6em;font-weight:bold;color:#2c3e50}
+.pid-bar-bg{background:#ecf0f1;border-radius:8px;height:22px;margin-top:6px;overflow:hidden}
+.pid-bar-fill{height:100%;background:linear-gradient(90deg,#27ae60,#e74c3c);border-radius:8px;transition:width .5s}
+.t1-card{border-left:5px solid #e74c3c}.t2-card{border-left:5px solid #3498db}
+.bloqueado{background:#6c757d;color:white;animation:none}
+.agua-lista{background:#1abc9c;color:white;animation:pulse .8s infinite}
+.calentando-max{background:#e74c3c;color:white;animation:pulse .5s infinite}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="card">
+    <div class="row align-items-center">
+      <div class="col">
+        <h2>♨️ Hervidor Inteligente</h2>
+        <div class="d-flex align-items-center gap-2 flex-wrap mt-1">
+          <small id="wsStatus" style="color:#f39c12">⚠ Conectando WebSocket...</small>
+          <span id="wifiBadge" class="badge rounded-pill" style="background:#f39c12;font-size:.85em">📶 WiFi --</span>
+          <small id="wifiIpLabel" style="color:#7f8c8d;font-size:.8em"></small>
+        </div>
+      </div>
+      <div class="col-auto">
+        <a href="/" class="btn btn-outline-secondary btn-sm me-1">🏠 Inicio</a>
+        <a href="/monitor_historial.html" class="btn btn-outline-primary btn-sm me-1">📊 Historial</a>
+        <button class="btn btn-outline-warning btn-sm" onclick="configurarBackup()">☁️ Backup</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-md-6">
+      <div class="card t1-card">
+        <h5 class="text-danger">🌡️ Termistor 1 <small class="text-muted">(lado positivo)</small></h5>
+        <div id="tempDisplay1" class="temp-display temp-normal">--°C</div>
+        <div class="text-center text-muted small">Máx sesión: <strong id="tmax1">--°C</strong></div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card t2-card">
+        <h5 class="text-primary">🌡️ Termistor 2 <small class="text-muted">(lado negativo)</small></h5>
+        <div id="tempDisplay2" class="temp-display temp-normal">--°C</div>
+        <div class="text-center text-muted small">Máx sesión: <strong id="tmax2">--°C</strong></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card text-center">
+    <h4>Estado del Sistema</h4>
+    <div class="row justify-content-center">
+      <div class="col-auto"><span id="ssrStatus" class="status-badge ssr-off">⚡ SSR: OFF</span></div>
+      <div class="col-auto"><span id="sistemaStatus" class="status-badge" style="background:#95a5a6;color:white">⏹ Detenido</span></div>
+      <div class="col-auto" id="bloqueadoBadge" style="display:none">
+        <span class="status-badge bloqueado">🌙 Bloqueado por horario</span>
+      </div>
+      <div class="col-auto" id="autoReinicioBadge" style="display:none">
+        <span class="status-badge" style="background:#f39c12;color:white">🔄 Auto-reinicio en <span id="autoReinicioCuenta">120</span>s</span>
+      </div>
+      <div class="col-auto" id="ebullicionBadgeContainer" style="display:none">
+        <span class="status-badge ebullicion">♨️ ¡EBULLICIÓN DETECTADA!</span>
+      </div>
+    </div>
+    <!-- Fila de métricas de sesión -->
+    <div class="row justify-content-center mt-3 g-2">
+      <div class="col-auto">
+        <div class="info-box px-4">
+          <span class="info-label">♨ Ebulliciones (sesión)</span>
+          <span id="contEbulliciones" class="info-value" style="color:#1abc9c">0</span>
+        </div>
+      </div>
+      <div class="col-auto">
+        <div class="info-box px-4">
+          <span class="info-label">🌡️ Última ebullición</span>
+          <span id="ultimaEbullTemp" class="info-value" style="font-size:1.2em">--°C</span>
+        </div>
+      </div>
+      <div class="col-auto">
+        <div class="info-box px-4">
+          <span class="info-label">🕒 Hora (NTP)</span>
+          <span id="horaActual" class="info-value" style="font-size:1.2em">--:--:--</span>
+        </div>
+      </div>
+    </div>
+    <div class="mt-3 px-4">
+      <label class="form-label fw-bold">Potencia PID aplicada: <span id="pidPct">0</span>%</label>
+      <div class="pid-bar-bg"><div class="pid-bar-fill" id="pidBar" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>🎛️ Control</h4>
+    <div class="control-panel text-center">
+      <button class="btn btn-success btn-custom btn-lg" onclick="iniciarCalentamiento()">▶ Iniciar Calentamiento</button>
+      <button class="btn btn-danger btn-custom btn-lg" onclick="detenerCalentamiento()">⏹ Detener</button>
+      <button class="btn btn-secondary btn-custom" onclick="setAutoMode()">🔄 Auto</button>
+    </div>
+    <div class="control-panel text-center">
+      <p class="text-muted mb-2">Control manual del SSR (anula PID automático)</p>
+      <button class="btn btn-warning btn-custom" onclick="forceSSR(1)">⚡ SSR ON Manual</button>
+      <button class="btn btn-secondary btn-custom" onclick="forceSSR(0)">⛔ SSR OFF Manual</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>📈 Temperatura en Tiempo Real</h4>
+    <div class="control-panel d-flex align-items-center gap-3 flex-wrap">
+      <label>Intervalo WS:
+        <select id="wsUpdateInterval" class="form-select form-select-sm d-inline-block" style="width:auto">
+          <option value="1000">1 s</option><option value="2000" selected>2 s</option><option value="5000">5 s</option>
+        </select>
+      </label>
+      <button class="btn btn-warning btn-sm" onclick="clearChart()">🗑 Limpiar</button>
+    </div>
+    <div class="chart-container"><canvas id="tempChart"></canvas></div>
+  </div>
+
+  <div class="card">
+    <h4>⚙️ Configuración PID</h4>
+    <form id="configForm" class="control-panel">
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label">🎯 Temperatura Objetivo (°C)</label>
+          <input type="number" id="cfgSetpoint" class="form-control" step="0.5" min="100" max="248" value="160">
+          <small class="text-muted">Temperatura operación deseada</small>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">🔴 Límite Seguridad (°C)</label>
+          <input type="number" id="cfgLimiteSeg" class="form-control" step="1" min="100" max="248" value="240">
+          <small class="text-muted">Apagado de emergencia (soft)</small>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">⚠️ Límite Hardware (°C)</label>
+          <input type="number" id="cfgLimiteHW" class="form-control" step="1" min="100" max="249" value="249" style="border-color:#e74c3c;font-weight:bold">
+          <small class="text-muted" style="color:#e74c3c">Bloqueo absoluto (persiste en archivo)</small>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">⏱️ Periodo PID (ms)</label>
+          <input type="number" id="cfgPeriod" class="form-control" step="100" min="200" max="30000" value="5000">
+          <small class="text-muted">Ciclo de activación SSR (mín 200ms)</small>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Kp (Proporcional)</label>
+          <input type="number" id="cfgKp" class="form-control" step="0.01" min="0" max="10" value="0.60">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Ki (Integral)</label>
+          <input type="number" id="cfgKi" class="form-control" step="0.001" min="0" max="5" value="0.080">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Kd (Derivativo)</label>
+          <input type="number" id="cfgKd" class="form-control" step="0.01" min="0" max="10" value="0.15">
+        </div>
+      </div>
+      <div class="mt-3 text-center">
+        <button type="submit" class="btn btn-success btn-lg">💾 Guardar Configuración PID</button>
+      </div>
+      <div class="alert alert-info mt-3 mb-0">
+        <strong>📌 Lógica:</strong> PID calcula potencia (0–100%) → activa SSR durante <em>potencia × periodo</em> ms por ciclo.<br>
+        Si T ≥ límite → SSR OFF inmediato (emergencia). Ebullición: T estable ± 1°C por 30 s cerca del objetivo.
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h4>🌙 Horario Nocturno
+      <small id="horarioBadge" class="badge ms-2" style="background:#6c757d;font-size:.6em">Cargando...</small>
+    </h4>
+    <div class="control-panel">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label">Hora inicio bloqueo</label>
+          <input type="number" id="hInicio" class="form-control" min="0" max="23" value="0">
+          <small class="text-muted">0 = medianoche</small>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Hora fin bloqueo</label>
+          <input type="number" id="hFin" class="form-control" min="0" max="23" value="7">
+          <small class="text-muted">7 = 7:00 AM</small>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Restricción activa</label>
+          <select id="horarioActivo" class="form-select">
+            <option value="1">Sí, bloquear en horario</option>
+            <option value="0">No, operar siempre</option>
+          </select>
+        </div>
+        <div class="col-md-3 text-center">
+          <button class="btn btn-primary w-100" onclick="guardarHorario()">💾 Guardar Horario</button>
+          <button class="btn btn-warning w-100 mt-2" onclick="bypassHorario()">🔓 Bypass temporal</button>
+          <small id="horarioEstado" class="text-muted d-block mt-1"></small>
+          <span id="bypassBadge" class="badge mt-1" style="background:#e67e22;display:none">⏱ Bypass activo: <span id="bypassResta">--</span> min</span>
+        </div>
+      </div>
+      <div class="alert alert-secondary mt-3 mb-0">
+        <strong>⚠️ Nota:</strong> Requiere WiFi conectado para sincronizar hora (NTP).
+        Hora NTP actual: <strong id="horaActual2">--:--:--</strong>
+        &nbsp;|&nbsp; Estado: <span id="ntpEstado" class="badge" style="background:#f39c12">Sin sync</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>📊 Información del Sistema</h4>
+    <div class="row">
+      <div class="col-md-3 col-6"><div class="info-box"><span class="info-label">Uptime</span><span id="uptime" class="info-value">--</span></div></div>
+      <div class="col-md-3 col-6"><div class="info-box"><span class="info-label">Espacio Libre</span><span id="diskFree" class="info-value">-- KB</span></div></div>
+      <div class="col-md-3 col-6"><div class="info-box"><span class="info-label">Memoria Libre</span><span id="freeHeap" class="info-value">-- KB</span></div></div>
+      <div class="col-md-3 col-6"><div class="info-box"><span class="info-label">Errores</span><span id="errors" class="info-value">0</span></div></div>
+      <div class="col-md-3 col-6"><div class="info-box"><span class="info-label">WiFi RSSI</span><span id="rssiVal" class="info-value">-- dBm</span></div></div>
+      <div class="col-md-3 col-6"><div class="info-box"><span class="info-label">Modo Control</span><span id="controlMode" class="info-value">Auto</span></div></div>
+      <div class="col-md-3 col-6"><div class="info-box"><span class="info-label">♨ Ebulliciones</span><span id="contEbulliciones2" class="info-value" style="color:#1abc9c">0</span></div></div>
+      <div class="col-md-3 col-6"><div class="info-box"><span class="info-label">Horario bloqueado</span><span id="horarioBloqueadoInfo" class="info-value">No</span></div></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let chart;
+let ws, wsConnected=false, wsReconnectTimer;
+const WS_PORT=81;
+let localManualMode=false;
+
+function connectWebSocket(){
+  const url=`ws://${window.location.hostname}:${WS_PORT}/ws`;
+  ws=new WebSocket(url);
+  ws.onopen=()=>{wsConnected=true;$('#wsStatus').text('✓ Conectado').css('color','#2ecc71')};
+  ws.onmessage=ev=>{try{updateFromWS(JSON.parse(ev.data))}catch(e){console.error(e)}};
+  ws.onerror=()=>{wsConnected=false;$('#wsStatus').text('✗ Error').css('color','#e74c3c')};
+  ws.onclose=()=>{wsConnected=false;$('#wsStatus').text('⚠ Reconectando...').css('color','#f39c12');clearTimeout(wsReconnectTimer);wsReconnectTimer=setTimeout(connectWebSocket,3000)};
+}
+
+function tempColor(t,lim){
+  if(t>=lim-5)return'temp-danger';
+  if(t>=80)return'temp-hot';
+  if(t>=40)return'temp-normal';
+  return'temp-cold';
+}
+
+function updateFromWS(d){
+  const t1=d.temp1||0,t2=d.temp2||0,lim=d.limite_seg||240,limHW=d.limite_hw||249;
+  $('#tempDisplay1').text(t1.toFixed(1)+'°C').removeClass('temp-cold temp-normal temp-hot temp-danger').addClass(tempColor(t1,limHW));
+  $('#tempDisplay2').text(t2.toFixed(1)+'°C').removeClass('temp-cold temp-normal temp-hot temp-danger').addClass(tempColor(t2,limHW));
+  if(d.temp_max1!=null)$('#tmax1').text(d.temp_max1.toFixed(1)+'°C');
+  if(d.temp_max2!=null)$('#tmax2').text(d.temp_max2.toFixed(1)+'°C');
+  const ssr=d.ssr_active||false;
+  $('#ssrStatus').removeClass('ssr-on ssr-off').addClass(ssr?'ssr-on':'ssr-off').text(ssr?'⚡ SSR: ON':'⚡ SSR: OFF');
+  const activo=d.sistema_activo||false,ebull=d.ebullicion||false,bloq=d.bloqueado_horario||false;
+  // Badge estado descriptivo
+  let estadoTxt='⏹ Detenido', estadoBg='#95a5a6';
+  const modoMant=d.modo_mantenimiento||false;
+  if(bloq){estadoTxt='🌙 Bloqueado horario';estadoBg='#6c757d';}
+  else if(modoMant){estadoTxt='♨️ Mantenimiento (SSR ON)';estadoBg='#1abc9c';}
+  else if(ebull){estadoTxt='♨️ Agua lista';estadoBg='#1abc9c';}
+  else if(activo&&(d.pid_output||0)>=85){estadoTxt='🔥 Calentando al máximo';estadoBg='#e74c3c';}
+  else if(activo){estadoTxt='▶ Calentando';estadoBg='#27ae60';}
+  else if(d.manual_mode){estadoTxt='🔧 Manual';estadoBg='#8e44ad';}
+  $('#sistemaStatus').css('background',estadoBg).text(estadoTxt);
+  $('#bloqueadoBadge').toggle(bloq);
+  $('#ebullicionBadgeContainer').toggle(ebull|modoMant);
+  // Badge bypass horario
+  const bypassActivo=d.bypass_horario||false;
+  if(bypassActivo){
+    $('#bypassBadge').show();
+    $('#bypassResta').text(Math.round(d.bypass_resta_min||0));
+  }else{
+    $('#bypassBadge').hide();
+  }
+  // Badge auto-reinicio
+  const ar=d.autoreinicio_seg;
+  if(ar!=null && ar>=0 && !bloq){
+    $('#autoReinicioBadge').show();
+    $('#autoReinicioCuenta').text(ar);
+  }else{
+    $('#autoReinicioBadge').hide();
+  }
+  if(ebull)notificar('♨️ ¡Agua hirviendo!','El hervidor alcanzó la ebullición.');
+  const pid=d.pid_output||0;
+  $('#pidPct').text(pid);$('#pidBar').css('width',pid+'%');
+  $('#controlMode').text((d.manual_mode||false)?'🔧 Manual':'🤖 Automático');
+  // Contadores de ebullición
+  if(d.contador_ebulliciones!=null){
+    $('#contEbulliciones').text(d.contador_ebulliciones);
+    $('#contEbulliciones2').text(d.contador_ebulliciones);
+  }
+  if(d.ultima_ebullicion_temp!=null && d.ultima_ebullicion_temp>0)
+    $('#ultimaEbullTemp').text(d.ultima_ebullicion_temp.toFixed(1)+'°C');
+  // Hora NTP
+  if(d.hora_actual){
+    $('#horaActual').text(d.hora_actual);
+    $('#horaActual2').text(d.hora_actual);
+  }
+  if(d.ntp_sync!=null){
+    $('#ntpEstado').text(d.ntp_sync?'✅ Sincronizado':'Sin sync')
+                   .css('background',d.ntp_sync?'#27ae60':'#f39c12');
+  }
+  // Horario
+  if(d.bloqueado_horario!=null){
+    $('#horarioBloqueadoInfo').text(d.bloqueado_horario?'🌙 Sí':'No');
+  }
+  if(!localManualMode){
+    if(d.horario_activo!=null)   $('#horarioActivo').val(d.horario_activo?'1':'0');
+    if(d.hora_bloqueo_inicio!=null) $('#hInicio').val(d.hora_bloqueo_inicio);
+    if(d.hora_bloqueo_fin!=null)    $('#hFin').val(d.hora_bloqueo_fin);
+    // Actualizar badge header horario
+    if(d.horario_activo!=null){
+      const bloqActivo=d.horario_activo;
+      const h0=d.hora_bloqueo_inicio||0, h1=d.hora_bloqueo_fin||7;
+      $('#horarioBadge').text(bloqActivo?`🌙 ${h0.toString().padStart(2,'0')}:00–${h1.toString().padStart(2,'0')}:00 ACTIVO`:'☀ Desactivado')
+                       .css('background',bloqActivo?'#6c757d':'#27ae60');
+    }
+  }
+  if(!localManualMode){
+    if(d.setpoint!=null)$('#cfgSetpoint').val(d.setpoint);
+    if(d.limite_seg!=null)$('#cfgLimiteSeg').val(d.limite_seg);
+    if(d.limite_hw!=null)$('#cfgLimiteHW').val(d.limite_hw);
+    if(d.kp!=null)$('#cfgKp').val(d.kp);
+    if(d.ki!=null)$('#cfgKi').val(d.ki);
+    if(d.kd!=null)$('#cfgKd').val(d.kd);
+    if(d.period!=null)$('#cfgPeriod').val(d.period);
+  }
+  $('#uptime').text(formatUptime(d.uptime||0));
+  $('#diskFree').text(((d.disk_free||0)/1024).toFixed(1)+' KB');
+  $('#freeHeap').text(((d.free_heap||0)/1024).toFixed(1)+' KB');
+  $('#errors').text(d.errores||0);
+  if(d.wifi_rssi!=null)$('#rssiVal').text(d.wifi_rssi+' dBm');
+  // Estado WiFi en header
+  if(d.wifi_mode!=null){
+    const mode=d.wifi_mode,ip=d.wifi_ip||'',apSsid=d.ap_ssid||'';
+    if(mode==='AP'){
+      $('#wifiBadge').text('📡 Modo AP: '+apSsid).css('background','#e67e22');
+      $('#wifiIpLabel').html('Conectáte a esta red → <strong>'+apSsid+'</strong> y abre <strong>'+ip+'</strong>');
+    }else if(mode==='STA'){
+      $('#wifiBadge').text('✅ WiFi: '+ip).css('background','#27ae60');
+      $('#wifiIpLabel').text('');
+    }else{
+      $('#wifiBadge').text('⏳ Conectando...').css('background','#f39c12');
+      $('#wifiIpLabel').text('');
+    }
+  }
+  const now=new Date();
+  const lbl=now.getHours().toString().padStart(2,'0')+':'+now.getMinutes().toString().padStart(2,'0')+':'+now.getSeconds().toString().padStart(2,'0');
+  chart.data.labels.push(lbl);
+  chart.data.datasets[0].data.push(t1);
+  chart.data.datasets[1].data.push(t2);
+  chart.data.datasets[2].data.push(d.setpoint||160);
+  chart.data.datasets[3].data.push(lim);
+  chart.data.datasets[4].data.push(pid);
+  if(chart.data.labels.length>60){chart.data.labels.shift();chart.data.datasets.forEach(s=>s.data.shift())}
+  chart.update('none');
+}
+
+function updateHTTP(){
+  $.getJSON('/status',function(d){
+    updateFromWS({temp1:d.temp1,temp2:d.temp2,temp_max1:d.temp_max1,temp_max2:d.temp_max2,
+      ssr_active:d.ssr_active,pid_output:d.pid_output,setpoint:d.setpoint,limite_seg:d.limite_seg,limite_hw:d.limite_hw,
+      kp:d.kp,ki:d.ki,kd:d.kd,period:d.period,sistema_activo:d.sistema_activo,
+      ebullicion:d.ebullicion,manual_mode:d.manual_mode,uptime:d.uptime/1000,
+      autoreinicio_seg:d.autoreinicio_seg,
+      contador_ebulliciones:d.contador_ebulliciones,ultima_ebullicion_temp:d.ultima_ebullicion_temp,
+      bloqueado_horario:d.bloqueado_horario,horario_activo:d.horario_activo,
+      hora_bloqueo_inicio:d.hora_bloqueo_inicio,hora_bloqueo_fin:d.hora_bloqueo_fin,
+      hora_actual:d.hora_actual,ntp_sync:d.ntp_sync,
+      modo_mantenimiento:d.modo_mantenimiento,bypass_horario:d.bypass_horario,bypass_resta_min:d.bypass_resta_min,
+      disk_free:d.disk_free,free_heap:d.free_heap,errores:d.errores,wifi_rssi:d.wifi_rssi,
+      wifi_mode:d.wifi_mode,wifi_ip:d.wifi_ip,ap_ssid:d.ap_ssid});
+  });
+}
+
+function initChart(){
+  const ctx=document.getElementById('tempChart').getContext('2d');
+  chart=new Chart(ctx,{type:'line',
+    data:{labels:[],datasets:[
+      {label:'T1 °C',data:[],borderColor:'#e74c3c',backgroundColor:'rgba(231,76,60,.1)',tension:.4,fill:true,yAxisID:'y'},
+      {label:'T2 °C',data:[],borderColor:'#3498db',backgroundColor:'rgba(52,152,219,.1)',tension:.4,fill:true,yAxisID:'y'},
+      {label:'Objetivo',data:[],borderColor:'#f39c12',borderDash:[5,5],pointRadius:0,fill:false,yAxisID:'y'},
+      {label:'Límite seg.',data:[],borderColor:'#c0392b',borderDash:[2,2],pointRadius:0,borderWidth:2,fill:false,yAxisID:'y'},
+      {label:'PID (%)',data:[],borderColor:'#2ecc71',backgroundColor:'rgba(46,204,113,.1)',tension:.3,fill:true,yAxisID:'y1'}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      scales:{
+        y:{type:'linear',position:'left',title:{display:true,text:'Temperatura (°C)'},beginAtZero:false},
+        y1:{type:'linear',position:'right',min:0,max:100,title:{display:true,text:'PID (%)'},grid:{drawOnChartArea:false}},
+        x:{title:{display:true,text:'Tiempo'}}
+      },
+      plugins:{legend:{display:true,position:'top'}}
+    }
+  });
+}
+function clearChart(){chart.data.labels=[];chart.data.datasets.forEach(s=>s.data=[]);chart.update()}
+
+function iniciarCalentamiento(){
+  Swal.fire({title:'▶ Iniciar Calentamiento',text:'¿Comenzar a calentar el agua?',icon:'question',showCancelButton:true,confirmButtonText:'Sí, iniciar',confirmButtonColor:'#27ae60'})
+  .then(r=>{if(!r.isConfirmed)return;$.get('/iniciar',()=>Swal.fire({icon:'success',title:'✅ Iniciado',timer:2000})).fail(()=>Swal.fire('Error','','error'))});
+}
+function detenerCalentamiento(){
+  Swal.fire({title:'⏹ Detener',text:'¿Detener y apagar SSR?',icon:'warning',showCancelButton:true,confirmButtonText:'Sí, detener',confirmButtonColor:'#e74c3c'})
+  .then(r=>{if(!r.isConfirmed)return;$.get('/detener',()=>Swal.fire({icon:'success',title:'⏹ Detenido',timer:1500})).fail(()=>Swal.fire('Error','','error'))});
+}
+function forceSSR(estado){
+  const a=estado?'encender':'apagar';
+  const limHW=parseFloat($('#cfgLimiteHW').val()||220);
+  Swal.fire({title:'Control Manual SSR',html:'¿'+a.charAt(0).toUpperCase()+a.slice(1)+' el SSR manualmente?<br><small class="text-muted">Límite hardware activo: <strong>'+limHW+'°C</strong></small>',icon:'question',showCancelButton:true,confirmButtonText:'Sí, '+a,confirmButtonColor:estado?'#e67e22':'#7f8c8d'})
+  .then(r=>{
+    if(!r.isConfirmed)return;
+    $.ajax({url:'/force_ssr?estado='+estado,type:'GET',
+      success:function(data){Swal.fire({icon:'success',title:estado?'⚡ SSR ON':'⛔ SSR OFF',timer:1500})},
+      error:function(xhr){
+        if(xhr.status===403){
+          const j=xhr.responseJSON||{};
+          Swal.fire({icon:'error',title:'🚨 Bloqueado por temperatura',html:'Temperatura actual: <strong>'+(j.temp||'--')+'°C</strong><br>Límite hardware: <strong>'+j.limite+'°C</strong><br>No es posible activar el SSR.'});
+        }else{Swal.fire('Error','Fallo de comunicación','error');}
+      }
+    });
+  });
+}
+function setAutoMode(){$.get('/auto_mode',()=>Swal.fire({icon:'success',title:'🔄 Auto activado',timer:1500})).fail(()=>Swal.fire('Error','','error'))}
+
+$('#configForm').on('submit',function(e){
+  e.preventDefault();
+  const p={setpoint:parseFloat($('#cfgSetpoint').val()),limiteSeg:parseFloat($('#cfgLimiteSeg').val()),limiteHW:parseFloat($('#cfgLimiteHW').val()),kp:parseFloat($('#cfgKp').val()),ki:parseFloat($('#cfgKi').val()),kd:parseFloat($('#cfgKd').val()),period:parseInt($('#cfgPeriod').val())};
+  if(p.setpoint>=p.limiteSeg){Swal.fire('Error','Objetivo debe ser menor que límite de seguridad.','error');return}
+  if(p.limiteSeg>=p.limiteHW){Swal.fire('Error','Límite seguridad debe ser menor que límite hardware.','error');return}
+  $.get('/set_valores',p,function(){
+    Swal.fire({icon:'success',title:'💾 Guardado',html:'Objetivo:'+p.setpoint+'°C | Seg:'+p.limiteSeg+'°C | HW:'+p.limiteHW+'°C',timer:3000});
+    setTimeout(()=>{localManualMode=false},5000);
+  }).fail(()=>Swal.fire('Error','','error'));
+});
+$('#cfgSetpoint,#cfgLimiteSeg,#cfgLimiteHW,#cfgKp,#cfgKi,#cfgKd,#cfgPeriod').on('focus input',()=>{localManualMode=true});
+
+function formatUptime(s){
+  if(s>=86400)return Math.floor(s/86400)+'d '+Math.floor((s%86400)/3600)+'h';
+  if(s>=3600)return Math.floor(s/3600)+'h '+Math.floor((s%3600)/60)+'m';
+  if(s>=60)return Math.floor(s/60)+'m '+(s%60)+'s';
+  return s+'s';
+}
+
+let lastNotif=0;
+function notificar(t,m){
+  const now=Date.now();if(now-lastNotif<300000)return;lastNotif=now;
+  if('Notification'in window&&Notification.permission==='granted')new Notification(t,{body:m,icon:'/icon-192.png'});
+}
+
+async function bypassHorario(){
+  const {value, isConfirmed} = await Swal.fire({
+    title:'🔓 Bypass Horario Nocturno',
+    html:'Desactivar temporalmente el bloqueo de horario.<br><small class="text-muted">Ingresa 0 para cancelar bypass activo.</small>',
+    input:'number',
+    inputLabel:'Horas de bypass (0 = cancelar, máx 12)',
+    inputValue:2,
+    inputAttributes:{min:0,max:12,step:1},
+    showCancelButton:true,
+    confirmButtonText:'✅ Activar',
+    confirmButtonColor:'#e67e22'
+  });
+  if(!isConfirmed) return;
+  const h=parseInt(value)||0;
+  $.get('/bypass_horario?horas='+h, function(){
+    if(h===0){
+      Swal.fire({icon:'info',title:'⏹ Bypass cancelado',timer:2000});
+    }else{
+      Swal.fire({icon:'success',title:'🔓 Bypass activo '+h+'h',html:'El horario estará desactivado por <strong>'+h+' hora'+(h>1?'s':'')+'</strong>.<br>El calentamiento se iniciará si corresponde.',timer:3000});
+    }
+  }).fail(()=>Swal.fire('Error','No se pudo activar el bypass','error'));
+}
+
+function guardarHorario(){
+  const inicio=parseInt($('#hInicio').val());
+  const fin=parseInt($('#hFin').val());
+  const activo=$('#horarioActivo').val();
+  if(isNaN(inicio)||inicio<0||inicio>23||isNaN(fin)||fin<0||fin>23){
+    Swal.fire('Error','Horas deben estar entre 0 y 23','error');return;
+  }
+  $.get('/set_horario',{inicio:inicio,fin:fin,activo:activo},function(r){
+    $('#horarioEstado').text('Guardado ✔').css('color','#27ae60');
+    Swal.fire({icon:'success',title:'🌙 Horario guardado',
+      html:'Bloqueo: '+inicio.toString().padStart(2,'0')+':00 – '+fin.toString().padStart(2,'0')+':00<br>Estado: '+(activo=='1'?'Activo':'Desactivado'),
+      timer:3000});
+  }).fail(()=>Swal.fire('Error','','error'));
+  localManualMode=true;
+  setTimeout(()=>{localManualMode=false},5000);
+}
+$('#hInicio,#hFin,#horarioActivo').on('focus change',()=>{localManualMode=true});
+
+async function configurarBackup(){
+  let url='';try{const r=await fetch('/load_file?file=backup_server.txt');if(r.ok)url=(await r.text()).trim()}catch(e){}
+  const{value,isConfirmed}=await Swal.fire({title:'☁️ Backup',html:`<input id="swal-url" class="swal2-input" type="url" placeholder="http://servidor/api/log" value="${url}">`,showCancelButton:true,confirmButtonText:'💾 Guardar',preConfirm:()=>document.getElementById('swal-url').value.trim()});
+  if(!isConfirmed)return;
+  if(!value){await fetch('/Borrar_file?file=backup_server.txt');Swal.fire('Borrado','','success');return}
+  const r=await fetch('/set_backup_server?url='+encodeURIComponent(value));
+  r.ok?Swal.fire('✅ Guardado','','success'):Swal.fire('Error','','error');
+}
+
+$(document).ready(function(){
+  initChart();
+  if('serviceWorker'in navigator)navigator.serviceWorker.register('/service-worker.js').then(()=>{if('Notification'in window&&Notification.permission==='default')Notification.requestPermission()});
+  connectWebSocket();
+  setInterval(()=>{if(!wsConnected)updateHTTP()},10000);
+});
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

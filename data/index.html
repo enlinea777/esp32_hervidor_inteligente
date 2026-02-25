@@ -1,0 +1,1465 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Hervidor Inteligente ACNXD</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="shortcut icon" href="favicon.svg" />
+<link rel="stylesheet" href="bootstrap.min.css">
+<script src="jquery.js"></script>
+
+
+<script type="text/javascript">
+	
+var l=false;
+var redesWIFI=new Array();
+
+function ocultar_forms(){
+	$('#formss_data div').each(function(index, element) {
+		if($(this).parent().attr("id")=="formss_data"){
+        $(this).hide();
+		}
+    });
+}
+function leer(){
+	if(l){
+	$.getJSON("get_tag",function(d){
+		console.error(d);
+		if(d.status=='ok'){
+			
+		$("#R").html("UID: "+d.UID+"  codigo: "+d.cod);
+		setTimeout(leer,1500);
+		}
+		
+		});
+	}
+}
+
+function set_add_tag(v){	
+$.getJSON("set_add_tag?A="+v,function(d){
+		console.error(d);
+		if(d.status=='ok'){
+			var text;
+			if(d.Agregar_tag==1){
+				text="Listo para agergar Tags";
+				}
+			if(d.Agregar_tag==0){
+				text="Ya no se Puede agergar Tags";
+				}	
+		$("#R").html(text);
+		//setTimeout(leer,1500);
+		}
+		
+		});
+
+}
+function load_ajax(url,titulo){
+	var d = new Date();
+	var bs= "&d="+d.getFullYear()+d.getMonth()+d.getDate()+d.getHours()+d.getMinutes()+d.getSeconds();
+		
+	if(typeof titulo == 'undefined'){
+		titulo="";
+		}
+	
+	l=false;
+//	ocultar_forms();
+	
+	if(url.indexOf('?')==-1){
+		url+="?";
+	}
+	
+	
+	$.get(url+bs,function(d){
+		Alerta(d,undefined,undefined,titulo);
+	});
+		
+}
+function resetear(){
+	if(confirm("Realmente Desea Formatear la Unidad?")){
+		if(confirm("Esto borrará todo y dejara en modo fabrica el dispositivo \n quiere continuar?")){
+			if(confirm("Esta realmente seguro?")){
+			load_ajax('Reset')	;
+			}
+		}
+	}
+}
+function reboot(){
+	if(confirm("Realmente Desea reiniciar?")){
+	$("html").html("REINICIANDO DISPOSITIVO");
+	setTimeout(function(){
+		window.location.reload(true);
+		},5000);
+	load_ajax("reboot");
+		}
+	}	
+ 
+function carga_config(){
+	
+	console.error("carga_config: ");
+	var data=Val($("#red").val(),"RedWIFI")
+	+','+Val($("#pass").val(),"Mi pass")
+	+','+Val($("#ip").val())
+	+','+Val($("#uri").val())	
+	+','+Val($("#Dominio").val(),"www.nxd.cl")
+	+','+Val($("#Dnombre").val(),"Estado Zero Config")
+	//+','+Val($("#Hora_envio_marcas").val()+":00","23:00:00")
+	+','+Val($("#ClaveWIFI").val(),"123456789");
+	
+	
+	$.get("carga_config?linea="+data+",null,null",function(d){
+		if(d=="OK"){
+			
+			var r="Ahora debe reiniciar el dispositivo<br>			y seguir con los pasos del manual  <br><h3>Si aun despues de reiniciar observa la red wifi wm_12*** puede deberse a;<br><br>1 - Que el dispositivo no encuenta la red<br>2 - El router wifi esta apagado<br> 3 - Ha escrito mal la configuracion de la red o la contaseña </h3>";
+			}
+		Alerta(r,1,verificar_Archivo_de_configuracion);
+		});
+	}
+function carga_config_sistema(){
+	console.log("Guardando configuración del sistema...");
+	
+	// Construir la línea completa del config.t (todos los campos separados por coma)
+	var data = Val($("#cfg_red").val(), "RedWIFI")
+		+ ',' + Val($("#cfg_pass").val(), "password")
+		+ ',' + Val($("#cfg_uri").val(), "")
+		+ ',' + Val($("#cfg_path").val(), "-")
+		+ ',' + Val($("#cfg_dominio").val(), "www.nxd.cl")
+		+ ',' + Val($("#cfg_nombre_disp").val(), "Dispositivo ACNXD")
+		+ ',' + Val($("#cfg_clave_wifi").val(), "123456789")
+		+ ',null,null';
+	
+	console.log("Datos a guardar:", data);
+	
+	// Guardar usando el mismo endpoint que la configuración WiFi
+	$.get("carga_config?linea=" + data, function(d){
+		if(d == "OK"){
+			var r = "<h3>Configuración guardada correctamente</h3>";
+			r += "<p>Los cambios se han aplicado. Puedes reiniciar el dispositivo si modificaste la red WiFi.</p>";
+			Alerta(r, 1, verificar_Archivo_de_configuracion);
+		} else {
+			Alerta("Error al guardar la configuración", 0);
+		}
+		}).fail(function(){
+			Alerta("Error de comunicación al guardar", 0);
+		});
+	}
+
+function carga_config_empresa(){
+	var data=$("#emp_nombre").val()+','+$("#emp_rut").val()+','+$("#emp_comuna").val()+','+$("#emp_calle").val()+','+$("#emp_calle_numero").val()+','+$("#emp_pais").val();
+	$.get("carga_config_empresa?linea="+data+",null",function(d){
+		if(d=="OK"){
+			/*var r="Ahora debe reiniciar el dispositivo<br>despues revise su DHCP en el router para verificar cual es la IP<br><h3>Si aun despues de reiniciar observa la red wifi ESP8266 puede deverce a;<br><br>1 - Que el dispositivo no encuenta la red<br>2 - El router wifi esta apagado<br> 3 - Ha escrito mal la configuracion de la red o la contaseña </h3>";*/
+			}
+		verificar_Archivo_de_configuracion();
+		});
+	}
+
+function carga_FechaHora(){
+	
+	var data="y="+$("#fecha_Y").val()+'&m='+$("#fecha_M").val()+'&d='+$("#fecha_D").val()+'&h='+$("#fecha_H").val()+'&i='+$("#fecha_I").val();
+	$.get("SetFecha?"+data+",null",function(d){
+		Alerta(d,1);
+		});
+	
+}
+function Actualiza_ID_Huella(){
+	var data="id="+$("#usu_id").val()+'&nombre='+$("#usu_nombre").val()+'&rut='+$("#usu_rut").val();
+	ocultar_forms();
+	$.get("Actualizar_idenrol_por_usuario?"+data,function(d){
+		$("#set_Usu").hide();
+		Alerta(d,undefined,undefined,undefined);
+		//$('#R').html(d);
+		});
+	
+}
+function htmlToElements(html) {
+    var template = document.createElement('template');
+    template.innerHTML = html;
+    return template.content.childNodes;
+}
+function htmlToElement(html) {
+    var template = document.createElement('template');
+    template.innerHTML = html;
+    return template.content.firstChild;
+}
+
+function set_nombre_Disp(){
+
+	verForm("cargar_nombre_Dispositivo","Nombre del Dispositivo ",carga_config);
+
+	carga_config_from_syst(1);
+
+	
+}
+
+
+
+function carga_datos_configuracion(){
+
+	verForm("cargar_admin_data","Conexion WIFI ",carga_config);
+
+carga_config_from_syst(0);
+	
+	
+		
+}
+function carga_config_from_syst(a = 0){
+
+	$.get("config.t",
+	function(d){
+		var elem = d.split(",");
+		$("#red").val(elem[0]);
+		
+		$("#pass").val(elem[1]);
+		$("#ip").val(elem[2]);
+		$("#uri").val(elem[3]);
+		$("#Dominio").val(elem[4]);
+		$("#Dnombre").val(elem[5]);
+		//$("#Hora_envio_marcas").val(elem[5].substr(0,5));
+		$("#ClaveWIFI").val(elem[6]);
+		//$('#cargar_admin_data').toggle();
+		if(a==0){
+		Mostrar_redesWIFI();
+		}
+		valida_Hora('Hora_envio_marcas');
+		}).fail(function(jqXHR, textStatus, errorThrown){ 
+	//console.error("jqXHR",jqXHR);
+	//console.error("textStatus",textStatus);
+	//console.error("errorThrown",errorThrown);
+	/*if(errorThrown=="Not Found"){
+		//$('#cargar_admin_data').toggle();
+		verForm("cargar_admin_data","Cargar Datos del Administrador",carga_config);
+		setTimeout(function(){valida_Hora('Hora_envio_marcas');},800);
+		}*/
+		if(a==0){
+		Mostrar_redesWIFI();
+		}
+		valida_Hora('Hora_envio_marcas');	
+});
+
+
+}
+
+function verForm(formulario, titulo, callback, call_ajax){
+	
+var id="modal_"+(Math.floor(Math.random() * 1000) + 1)+(Math.floor(Math.random() * 1000) + 1)+"s";
+$("body").append('<div class="modal fade" id="'+id+'" tabindex="-1" role="dialog"></div>');
+
+$('#'+id).html($("#modal").html());
+
+var data='<div id="RR"></div><div id="fmodalMain">'+$('#'+formulario).html()+'</div>';
+$('#'+formulario).html('_');
+console.error("verForm titulo:",titulo);
+$('#'+id+' .modal-title').html(titulo);
+$('#'+id+' .modal-body').html(data);
+$('#'+id+' .modal-salvar').on("click", function() {
+	callback();
+	$('#'+formulario).html(data);
+	console.error("verForm callback: ",callback);
+	$('#'+id).modal('hide');
+});
+$('#'+id).on('show.bs.modal',function () {
+	console.error("verForm callback: ",call_ajax);
+	console.error("typeof call_ajax: ",typeof call_ajax);
+	if(typeof call_ajax != 'undefined'){
+		setTimeout(function(){
+	call_ajax();
+	},600);
+		call_ajax();
+		}
+}).on('hidden.bs.modal',function () {
+	$('#'+formulario).html(data);
+	
+	setTimeout(function(){
+	$('#'+id).remove();
+	},600);
+});
+$('#'+id).modal('show');
+
+
+}
+function Alerta(data, recargar, callback, titulo){
+	
+	var id="modal_"+(Math.floor(Math.random() * 1000) + 1)+(Math.floor(Math.random() * 1000) + 1)+"s";
+$("body").append('<div class="modal fade" id="'+id+'" tabindex="-1" role="dialog"></div>');
+
+	$('#'+id).html($("#modal").html());
+
+var datas='<div class="alert alert-warning alert-dismissible" role="alert"><strong>Informacion!</strong><br> '+data+'</div>';
+if(typeof titulo != 'undefined'){
+	datas=data;
+		$('#'+id+' .modal-title').html(titulo);
+}else{
+	$('#'+id+' .modal-title').hide();
+	}
+$('#'+id+' .modal-footer').hide();
+$('#'+id+' .modal-body').html(datas);
+
+
+$('#'+id).modal('show');
+$('#'+id).on('hidden.bs.modal',function (recargar) {
+		console.error("Alerta typeof callback: ",typeof callback);
+		console.error("Alerta callback: ", callback);
+		if(typeof callback == 'function'){
+			setTimeout(callback,300);
+			console.error(" ENTRO A : callback");
+		}else{
+			if(typeof recargar != 'undefined'){
+				if(recargar==1){
+					console.error(" ENTRO A : reload");
+					window.location.reload();
+				}
+			}
+	}
+	setTimeout(function(){
+	$('#'+id).remove();
+	},600);
+		
+});	
+	
+}
+function Ver_archivos(){
+$.get("Ver_archivos",function(d){
+		var elem = d.split(",");
+		var ds='<table class="table table-bordered table-striped table-condensed table-hover">';
+		var total_usus=Object.keys(elem).length;	
+    	for(var i = 0; i <  total_usus; i++){
+			if($.trim(elem[i])==''){break;}
+			// Nombres ya vienen sin barra inicial desde el servidor
+		ds+='<tr id="File_'+i+'"><td><a href="/'+ elem[i] + '" target="_Blank">' + elem[i] + '</a></td><td><a class="btn btn-danger btn-xs" onClick="Borrar_archivo(\'' + elem[i] + '\','+i+')" hrefd="/Borrar_file?file=' + elem[i] + '">Borrar</a></td></tr>';
+		}
+		ds+='</table>';
+		Alerta(ds);
+	});
+}
+function Borrar_archivo(file,id){
+	// Usar parámetro 'file' correcto
+	$.get("/Borrar_file?file="+file,function(d){
+		//Se ha borrado el archivo
+		$("#File_"+id).remove();
+		alert("Archivo borrado: " + file);
+	});
+}
+function carga_Todos_los_usuarios(){
+	ocultar_forms();
+	$.get("Base_usuarios",function(d){
+		d="ID,NOMBRE USUARIO, RUT,\n"+d;
+		var elem = d.split("\n");
+		
+		
+    tbl  = document.createElement('table');
+	tbl.id="tabla_usuarios";
+	tbl.style.width  = '100px';
+    tbl.style.border = '1px solid black';
+	console.error("elem: ",Object.keys(elem).length);
+	var total_usus=Object.keys(elem).length;	
+    for(var i = 0; i <  total_usus; i++){
+		if($.trim(elem[i])==""){break;}
+        var tr = tbl.insertRow();tr.id="tabla_usuarios_tr_"+(i-1);
+		var Elemento_td=elem[i].substr(0,(elem[i].length));
+		var tds = (Elemento_td.split(","));
+		console.error("tds: ",Object.keys(tds).length);
+        for(var j = 0; j < ( (Object.keys(tds).length) - 1); j++){
+			//if( $.trim(tds[j])==""){ break; }
+			if(i==0){
+				var header = document.createElement("th");
+					header.appendChild(document.createTextNode(tds[j]));
+					if(j==3 || j==4){
+
+					}else{tr.appendChild(header);}
+				
+				
+				}else{
+             var td = tr.insertCell();
+			 	if(j==3 || j==4){
+		/*td.appendChild(htmlToElement('<div class="btn btn-mini btn-default" onClick="edita_usu(\''+(i-1)+'\')">Editar</div>'));
+		td.appendChild(htmlToElement('<div class="btn btn-mini btn-danger" onClick="Borrar_USUARIO(\''+tds[0]+'\')">Borrar</div>'));*/
+				}else{
+                	td.appendChild(document.createTextNode(tds[j]));
+				}
+                td.style.border = '1px solid black';
+				}
+             /*   if(i == 1 && j == 1){
+                    td.setAttribute('rowSpan', '2');
+            }*/
+        }
+    }
+		
+	var editable="<div id='Editar_Usuario'></div>";
+		var set_Usu='<div id="set_Usu" style="display:none"><fieldset><legend>Editar Usuario</legend><label>ID<span id="L_usu_id"></span><input type="text" id="usu_id"></label><label>Nombre<input type="text" id="usu_nombre"></label><label>Rut<input type="text" id="usu_rut"></label><input type="button" class="btn" value="Enviar" onClick="Actualiza_ID_Huella()"></fieldset></div><br><br>';
+	Alerta(set_Usu+'<div id="RR"></div>',undefined,undefined,"Detalle Usuarios");
+	setTimeout(function()	{
+		$('#RR').html(editable);
+		$('#RR').append(tbl);
+		$('#tabla_usuarios').addClass("table table-striped table-bordered table-condensed table-hover");
+	},200);
+    
+	});
+		
+}
+function edita_usu(id){
+	$('#set_Usu').show();
+	$('#set_Usu input[type=text]').each(function( index ) {
+		$(this).val('');
+	});
+	
+	$('#usu_id').val(id).hide();//attr("readonly","readonly")
+	$('#L_usu_id').html(":"+id);
+	$('#usu_nombre').val($('#tabla_usuarios_tr_'+id+"  td").eq(1).html());
+	$('#usu_rut').val($('#tabla_usuarios_tr_'+id+"  td").eq(2).html());
+}
+function Borrar_USUARIO(id){
+	if(!confirm("Realmente desea borrar el usuario???")){return;}
+	ocultar_forms();
+	$.get("Borrar_idenrol_por_usuario?id="+id,function(d){
+			Alerta(d,undefined,undefined,"Usuario Borrado OK");
+			setTimeout(carga_Todos_los_usuarios,1000);
+	});
+}
+function Val(val,valor_def){
+	valor_def=valor_def || "-";
+	if($.trim(val)==""){
+		return valor_def;
+		}else{
+			return val;
+			}
+}
+function get_fecha(){
+	verForm('set_hora','Actualizar Fecha',carga_FechaHora,get_fecha_n);
+}
+	
+function get_fecha_n(){
+	
+	console.error("get_fecha_n");
+	var d = new Date();// year, month, day, hours, minutes, seconds, milliseconds
+	console.error("d",d);
+	$(".fecha_Y").val(d.getFullYear());
+	var mes=parseInt(d.getMonth()) + 1 ;
+	mes=mes < 10 ? ("0" + mes): mes;
+	$(".fecha_M").val(mes);
+	$(".fecha_D").val(( (d.getDate()) < 10 ? ("0" + d.getDate()):d.getDate()) );
+	$(".fecha_H").val(( (d.getHours()) < 10 ? ("0" + d.getHours()):d.getHours()) );
+	$(".fecha_I").val(( (d.getMinutes()) < 10 ? ("0" + d.getMinutes()):d.getMinutes()) );
+	
+}
+
+function valida_Hora(id){
+$('#'+id).keyup(function () {
+        var validTime = $(this).val().match(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/);
+        if (!validTime) {
+            $(this).css('background', '#fdd');
+        } else {
+            $(this).css('background', 'transparent');
+        }
+    }).on('blur',function(){
+		 var validTime = $('#'+id).val().match(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/);
+        if (!validTime) {
+			$("#"+id).focus();
+			alert("Hora Invalida");
+			setTimeout(function(){$("#"+id).focus();},300);
+		}
+	});
+$("#"+id).val('23:00');
+$("#"+id).inputmask("99:99",{ "placeholder": "23:00" });	
+
+}
+function cargar_redesWIFI(){
+	$("#psb").css('width','60%').html('60%  Completo');
+	$.get("Redes_WIFI",function(d){
+		$("#psb").css('width','80%').html('80%  Completo');
+		d=str_replace_all(d,"<br>",',');
+		var elem = d.split(",");
+//		console.error('elem',elem);
+		var total_usus=Object.keys(elem).length;	
+		var j=1;
+	for(var i = 0; i <  total_usus; i++){
+		var valor=$.trim(elem[i]);
+		var f=valor.substr(0,1);
+	//	console.error(f,$.isNumeric(f));
+        if($.isNumeric(f)){
+			valor=valor.substr(0,valor.indexOf(" ",valor.indexOf(" ")+1));
+			//console.error('valor: ',valor);	
+			redesWIFI[j++]=valor+" -";
+			}
+		}
+//	console.error(redesWIFI);
+		inicio();
+    });
+}
+
+function str_replace_all(string, str_find, str_replace){
+try{
+    return string.replace( new RegExp(str_find, "gi"), str_replace ) ;      
+} catch(ex){return string;}}
+
+
+function Mostrar_redesWIFI(){
+	$("#fmodalMain").hide();
+	redesWIFI[0]="ID NOMBRE EDITAR";
+    tbl  = document.createElement('table');
+	tbl.id="tabla_redes";
+	tbl.style.width  = '100px';
+	elem=redesWIFI;
+	var total_usus=elem.length;	
+	for(var i = 0; i <  total_usus; i++){
+		
+        var tr = tbl.insertRow();tr.id="tabla_usuarios_tr_"+(i-1);
+		var Elemento_td=elem[i].substr(0,(elem[i].length));
+		var tds = (Elemento_td.split(" "));
+		console.error("tds: ",Object.keys(tds).length);
+        for(var j = 0; j < Object.keys(tds).length; j++){
+			if(i==0){
+				var header = document.createElement("th");
+					header.appendChild(document.createTextNode(tds[j]));
+					tr.appendChild(header);
+				}else{
+             var td = tr.insertCell();
+			 	if(j==2){
+		td.appendChild(htmlToElement('<div class="btn btn-mini btn-default" onClick="usar_RED_wifi(\''+tds[1]+'\')">Usar</div>'));
+				}else{
+                	td.appendChild(document.createTextNode(tds[j]));
+				}
+                }
+            
+        }
+    }
+	$('#RR').html('<h4>Selecione La red Wifi</h4>');
+	$('#RR').append(tbl);
+	$('#tabla_redes').addClass("table table-striped table-bordered table-condensed table-hover");
+	$('#tabla_redes td').css("white-space",'nowrap');
+	
+}
+function usar_RED_wifi(nombre){
+	$("#red").val(nombre);
+	$("#RR").hide(200, function(){
+	$("#fmodalMain").show(200);	
+	});
+}
+function inicio(){
+	$("#psb").css('width','90%').html('90%  Completo');
+	setTimeout(verificar_Archivo_de_configuracion,300);
+	
+}
+function cargar_Config_Sistema(){
+	verForm("cargar_Config_Sistema", "Configuración del Sistema", carga_config_sistema);
+	
+	// Cargar datos actuales del config.t
+	$.get("config.t", function(d){
+		var elem = d.split(",");
+		$("#cfg_red").val(elem[0] || "");
+		$("#cfg_pass").val(elem[1] || "");
+		$("#cfg_uri").val(elem[2] || "");
+		$("#cfg_path").val(elem[3] || "-");
+		$("#cfg_dominio").val(elem[4] || "www.nxd.cl");
+		$("#cfg_nombre_disp").val(elem[5] || "Dispositivo ACNXD");
+		$("#cfg_clave_wifi").val(elem[6] || "123456789");
+		
+		// Mostrar la URL completa que se usará
+		var url_completa = "http://" + (elem[4] || "www.nxd.cl") + "/" + (elem[2] || "");
+		$("#url_preview").html("<strong>URL final:</strong> " + url_completa);
+	}).fail(function(){
+		console.log("No se encontró config.t, usando valores por defecto");
+	});
+}
+
+function cargar_Config_Temperatura(){
+	verForm("cargar_Config_Temperatura", "Configuración de Temperatura", null);
+	
+	// Cargar valores actuales del servidor
+	$.getJSON("/status", function(data){
+		$("#temp_min").val(data.temp_min);
+		$("#temp_max").val(data.temp_max);
+		$("#temp_max_extreme").val(data.temp_max_extreme || 35.0);
+		$("#fan_speed").val(data.fan_speed || 180);
+		
+		// Actualizar previews
+		$("#preview_min").text(data.temp_min);
+		$("#preview_max").text(data.temp_max);
+		$("#preview_extreme").text(data.temp_max_extreme || 35.0);
+		var speedPercent = Math.round((data.fan_speed || 180) * 100 / 255);
+		$("#preview_speed").text(speedPercent);
+		$("#speed_label").text(data.fan_speed || 180);
+		$("#speed_percent").text(speedPercent);
+		
+		// Actualizar información actual
+		$("#temp_actual_display").text(data.temperatura.toFixed(1) + " °C");
+		// data.ventiladores: true = PRENDIDO, false = APAGADO
+		var currentSpeed = data.current_fan_speed || 0;
+		var fanText = data.ventiladores ? "PRENDIDO (" + Math.round((currentSpeed * 100) / 255) + "%)" : "APAGADO";
+		$("#fan_estado_display").text(fanText);
+		$("#modo_display").text(data.extreme_mode ? "🔥 EXTREMO" : "Normal");
+	}).fail(function(){
+		console.log("No se pudo cargar la configuración actual");
+		$("#temp_min").val(25.0);
+		$("#temp_max").val(28.0);
+		$("#temp_max_extreme").val(35.0);
+		$("#fan_speed").val(180);
+	});
+	
+	// Listeners para actualizar preview
+	$("#temp_min").on("input", function(){
+		$("#preview_min").text($(this).val());
+	});
+	$("#temp_max").on("input", function(){
+		$("#preview_max").text($(this).val());
+	});
+	$("#temp_max_extreme").on("input", function(){
+		$("#preview_extreme").text($(this).val());
+	});
+	$("#fan_speed").on("input", function(){
+		var speed = parseInt($(this).val());
+		var percent = Math.round((speed * 100) / 255);
+		$("#speed_label").text(speed);
+		$("#speed_percent").text(percent);
+		$("#preview_speed").text(percent);
+	});
+}
+
+function guardar_config_temperatura(){
+	var min = parseFloat($("#temp_min").val());
+	var max = parseFloat($("#temp_max").val());
+	var maxExtreme = parseFloat($("#temp_max_extreme").val());
+	var speed = parseInt($("#fan_speed").val());
+	
+	if(min >= max || max >= maxExtreme){
+		alert("❌ Error: Los valores deben cumplir: Mínima < Máxima < Máxima Extrema");
+		return;
+	}
+	
+	if(min < 0 || maxExtreme > 100){
+		alert("❌ Error: Las temperaturas deben estar entre 0 y 100°C");
+		return;
+	}
+	
+	if(speed < 0 || speed > 255){
+		alert("❌ Error: La velocidad debe estar entre 0 y 255");
+		return;
+	}
+	
+	$.get("/set_valores", {min: min, max: max, maxExtreme: maxExtreme, speed: speed}, function(response){
+		var speedPercent = Math.round((speed * 100) / 255);
+		Alerta("<h3>✅ Configuración Guardada</h3><p>Los nuevos parámetros han sido aplicados:<br>" +
+			"Mínimo: " + min + "°C<br>" +
+			"Máximo: " + max + "°C<br>" +
+			"Máximo Extremo: " + maxExtreme + "°C<br>" +
+			"Velocidad PWM: " + speed + "/255 (" + speedPercent + "%)</p>", 1);
+		console.log("Configuración de temperatura guardada:", response);
+	}).fail(function(){
+		alert("❌ Error al guardar la configuración");
+	});
+}
+
+function actualizar_info_temperatura(){
+	$.getJSON("/status", function(data){
+		$("#temp_actual_display").text(data.temperatura.toFixed(1) + " °C");
+		// data.ventiladores: true = PRENDIDO, false = APAGADO
+		var currentSpeed = data.current_fan_speed || 0;
+		var fanText = data.ventiladores ? "PRENDIDO (" + Math.round((currentSpeed * 100) / 255) + "%)" : "APAGADO";
+		$("#fan_estado_display").text(fanText);
+		$("#modo_display").text(data.extreme_mode ? "🔥 EXTREMO" : "Normal");
+		
+		$("#temp_min").val(data.temp_min);
+		$("#temp_max").val(data.temp_max);
+		$("#temp_max_extreme").val(data.temp_max_extreme || 35.0);
+		$("#fan_speed").val(data.fan_speed || 180);
+		
+		$("#preview_min").text(data.temp_min);
+		$("#preview_max").text(data.temp_max);
+		$("#preview_extreme").text(data.temp_max_extreme || 35.0);
+		var speedPercent = Math.round((data.fan_speed || 180) * 100 / 255);
+		$("#preview_speed").text(speedPercent);
+		$("#speed_label").text(data.fan_speed || 180);
+		$("#speed_percent").text(speedPercent);
+	}).fail(function(){
+		alert("❌ Error al actualizar la información");
+	});
+}
+
+// === Funciones para configuración de identificación del dispositivo ===
+
+function mostrar_config_dispositivo(){
+	ocultar_forms();
+	$('#config_dispositivo').show();
+	cargar_info_dispositivo();
+	Alerta($('#config_dispositivo').html(), undefined, undefined, 'Identificación del Dispositivo');
+}
+
+function cargar_info_dispositivo(){
+	$.getJSON("/get_device_info", function(data){
+		$('#device_custom_name').val(data.custom_name);
+		$('#device_description').val(data.description);
+		$('#device_serial').val(data.serial);
+		$('#device_chip_id').text('Chip ID: ' + data.chip_id);
+		$('#device_mac').text('MAC: ' + data.mac);
+		
+		console.log("Información del dispositivo cargada:", data);
+	}).fail(function(){
+		alert("❌ Error al cargar la información del dispositivo");
+	});
+}
+
+function guardar_config_dispositivo(){
+	var nombre = $('#device_custom_name').val().trim();
+	var descripcion = $('#device_description').val().trim();
+	var serial = $('#device_serial').val().trim();
+	
+	if(nombre === "" && descripcion === "" && serial === ""){
+		alert("❌ Por favor ingrese al menos un valor");
+		return;
+	}
+	
+	var params = {};
+	if(nombre !== "") params.name = nombre;
+	if(descripcion !== "") params.desc = descripcion;
+	if(serial !== "") params.serial = serial;
+	
+	$.get("/set_device_info", params, function(response){
+		Alerta("<h3>✅ Identificación Actualizada</h3>" +
+			"<p>La información del dispositivo ha sido guardada correctamente.</p>" +
+			"<div class='alert alert-warning'><strong>Nota:</strong> El dispositivo ahora será visible en escaneos de red con:<br>" +
+			"• Nombre: <strong>" + (nombre || "Por defecto") + "</strong><br>" +
+			"• Descripción: <strong>" + (descripcion || "Por defecto") + "</strong><br>" +
+			"• Serial: <strong>" + (serial || "Auto-generado") + "</strong><br>" +
+			"<br>Los servicios mDNS han sido actualizados.</div>", 1);
+		console.log("Configuración del dispositivo guardada:", response);
+	}).fail(function(){
+		alert("❌ Error al guardar la configuración del dispositivo");
+	});
+}
+
+function cargar_Datos_Empresa(){
+	verForm("cargar_Datos_Empresa","Datos de la Empresa",carga_config_empresa);
+	}
+function verificar_Archivo_de_configuracion(){
+	$('.modal-backdrop').remove();
+	$(".rwp").hide();
+	
+$.get("config.t", function(a){
+	$(".rwp1").show();
+	$(".rwp1 .botoncheck").addClass('activo');
+	$(".rwp1 .mnsg").html($(".rwp1 .mnsg .boton").html());
+	
+	$.get("config_empresa.txt", function(a){	
+	$(".rwp2").show();
+	$(".rwp2 .botoncheck").addClass('activo');
+	$(".rwp2 .mnsg").html($(".rwp2 .mnsg .boton").html());
+	$(".rwp3").show().css('cursor','pointer');
+	
+	}).fail(function(jqXHR, textStatus, errorThrown){ 
+	if(errorThrown=="Not Found"){
+		$(".rwp2").show().css('cursor','pointer').on("click", function(){	
+		cargar_Datos_Empresa();
+		});
+	}
+});
+	
+	}).fail(function(jqXHR, textStatus, errorThrown){ 
+	if(errorThrown=="Not Found"){
+		$(".rwp1").css('cursor','pointer').on("click", function(){	
+		carga_datos_configuracion();
+		});
+		$(".rwp1").show();	
+	}
+});
+	
+}
+	//AP_SHOW_clientes para mostrar clientes
+</script>
+	
+<script src="bootstrap.min.js"></script>
+<script src="inputmask.js"></script>
+
+	
+<style>
+#tabla_usuarios{
+white-space:nowrap;
+}
+body{
+	background-color: rgba(79, 141, 234,0.15);
+	background-size: 100%;
+}
+.botoncheck{
+	//background:url(check.png) no-repeat;
+	background-size:56px;
+	background-position:0 -48px;
+	height:	48px;
+	width:	48px;
+}
+.activo{
+	background-position:0 -0px;
+}
+</style>
+</head>
+<body onLoad="ocultar_forms(); cargar_redesWIFI(); ">
+<div class="container-fluid">
+  <div class="row">
+  
+<nav class="navbar navbar-default">
+  <div class="container-fluid">
+    <div class="navbar-header">
+    <br>
+      <h3 class="panel-title">HERVIDOR INTELIGENTE ACNXD v2.0</h3>
+	</div>
+  </div>
+</nav>
+
+</div>
+<div class="row">
+
+<div class="col-lg-12">
+
+
+<nav class="navbar navbar-default panel_conf" style="display:none">
+  <div class="container-fluid">
+    <div class="navbar-header">
+    <ul class="nav navbar-nav">
+    <!--<li>
+	 <a class="btn btn-default navbar-btn" onClick="load_ajax('Subir_marcas_dia')">
+       <span class="glyphicon glyphicon-circle-arrow-up" aria-hidden="true"></span>
+        
+        Cargar Marcas del día</a>
+	 </li>
+    <li> 
+    <a class="btn btn-default navbar-btn" onClick="load_ajax('cargar_usuarios_server')">
+		CargarUsuarios a server</a>
+    </li> -->
+    <li>
+	    <a class="btn btn-default navbar-btn" onClick="load_ajax('Redes_WIFI','Detalle redes WIFI')">
+       <span class="glyphicon glyphicon-signal" aria-hidden="true"></span>
+        Redes WIFI</a>
+     </li>
+    <!--  <li>   
+      <a class="btn btn-default navbar-btn" onClick="set_add_tag(1)">Agregar Tag</a>
+      </li>
+    <li>
+        <a class="btn btn-default navbar-btn" onClick="set_add_tag(0)">NO Agregar Tag</a>
+        </li>
+    <li>
+        <a class="btn btn-default navbar-btn" onClick="l=true;leer();">Ultimo TAG</a>
+        </li>
+    -->
+    <li>
+        <a class="btn btn-default navbar-btn" onClick="Ver_archivos()" hsref="ver_dir">
+        <span class="glyphicon glyphicon-folder-open" aria-hidden="true"></span>
+        Ver Archivos</a>
+     </li>
+       
+      
+      <li>
+        <a class="btn btn-default navbar-btn" onClick="resetear()">Reset al Dispositivo</a>
+        </li>
+    
+    <li>
+        <a class="btn btn-default navbar-btn" onClick="javascript:$('#R').html('');ocultar_forms();carga_datos_configuracion();" href="#">
+        <span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>
+        Configurac&iacute;on
+        </a>	
+    </li>
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="cargar_Config_Sistema()" href="#">
+       <span class="glyphicon glyphicon-cog" aria-hidden="true"></span>
+       
+       Configuración del Sistema</a>	
+    </li>
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="cargar_Config_Temperatura()" href="#">
+       <span class="glyphicon glyphicon-fire" aria-hidden="true"></span>
+       
+       Configuración de Temperatura</a>	
+    </li>
+     <li>
+        <a class="btn btn-default navbar-btn" onClick="javascript:$('#R').html('');ocultar_forms();set_nombre_Disp();" href="#">
+        <span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>
+        Nombre del Dispositivo
+        </a>	
+    </li>
+    <!--
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="get_fecha();" href="#">
+        <span class="glyphicon glyphicon-time" aria-hidden="true"></span>
+        Cargar Fecha y hora</a>	        
+     </li>
+    
+    <li>
+        <a class="btn btn-default navbar-btn" onClick="javascript:$('#R').html('');ocultar_forms();$('#set_Usu').toggle();" href="#">Cargar Datos de Usuario</a>	        
+    </li>
+     -->
+    <li>    	
+        <a class="btn btn-default navbar-btn" onclick="reboot();">Reiniciar</a>
+     </li>
+    <li>   
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('Upload','Cargar Archivos')">
+                <span class="glyphicon glyphicon-circle-arrow-up" aria-hidden="true"></span>
+        
+        Cargar Archivos</a>
+     </li>
+    <li>   
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('Detalle_config','Informacion del dispositivo')">Ver Info Config</a>
+    </li>
+	<li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('OTA?v=1')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        OTA</a>
+    </li>
+
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('on','Estado del Dispositivo')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        Relé ON</a>
+    </li>
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('off','Estado del Dispositivo')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        Relé OFF</a>
+    </li>
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('status','Estado del Dispositivo')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        Relé Status</a>
+    </li>
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('Voltaje','Voltaje del Dispositivo')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        Voltaje</a>
+    </li>
+    <!--
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('/upnp/event/basicevent1')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        basicevent1</a>
+    </li>
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('eventservice.xml')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        eventservice.xml</a>
+    </li>
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('setup.xml')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        setup.xml</a>
+    </li>
+    -->
+	<li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('activa_UDP','Descubrimiento Activado.')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        Activar Descubrimiento</a>
+    </li>
+    
+    <!--
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('enrolar?v=1')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        Enrolar Huella</a>
+    </li>
+	<li>    
+        <a class="btn btn-default navbar-btn" onClick="load_ajax('enrolar?v=2')">
+         <span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>
+        Enrolar Huellas</a>
+    </li>
+    <li>    
+        <a class="btn btn-default navbar-btn" onClick="if(confirm('Realmente desea borrar todas las Huellas Guardadas')){load_ajax('Resetear_BASE_de_Huellas_Clave?v=1254841215')}">Borrar Huellas</a>
+       </li>
+    <li> 
+        <a class="btn btn-default navbar-btn" onClick="carga_Todos_los_usuarios()">
+        <span class="glyphicon glyphicon-user" aria-hidden="true"></span>
+        Ver Usuarios</a>
+	</li>
+
+	-->
+    </ul>
+    </div>
+    </div>
+    </nav>
+
+</div>
+</div>
+
+
+<div class="row">
+
+
+<div id="formss_data">
+
+
+
+<div id="set_hora"  style="display:none" >
+
+<label>Dia<input type="text" class="form-control fecha_D"  id="fecha_D" style="width:42px"></label>
+<label>Mes<input type="text" class="form-control fecha_M" id="fecha_M" style="width:42px"></label>
+<label>Año<input type="text" class="form-control fecha_Y" id="fecha_Y" style="width:60px"></label>
+
+<label>Hora<input type="text" class="form-control fecha_H" id="fecha_H" style="width:42px"></label>
+<label>Minuto<input type="text" class="form-control fecha_I" id="fecha_I" style="width:42px"></label>
+<!--<input type="button" value="Enviar" onClick="carga_FechaHora()">-->
+</div>
+
+<div id="config_dispositivo" style="display:none">
+	<div class="panel panel-warning">
+		<div class="panel-heading">
+			<h3 class="panel-title"><span class="glyphicon glyphicon-tag"></span> Identificación del Dispositivo en Red</h3>
+		</div>
+		<div class="panel-body">
+			<div class="alert alert-info">
+				<strong>Info:</strong> Configure cómo se identificará este dispositivo al escanear la red LAN (mDNS/Bonjour).
+				Útil para encontrar el dispositivo con escáneres de red.
+			</div>
+			
+			<div class="form-group">
+				<label>Nombre Personalizado del Dispositivo</label>
+				<input type="text" class="form-control" id="device_custom_name" placeholder="ej: Monitor-Sala-Servidores">
+				<small class="form-text text-muted">Este nombre aparecerá en escaneos de red (.local)</small>
+			</div>
+			
+			<div class="form-group">
+				<label>Descripción</label>
+				<input type="text" class="form-control" id="device_description" placeholder="ej: Monitor de temperatura rack principal">
+				<small class="form-text text-muted">Descripción detallada del dispositivo</small>
+			</div>
+			
+			<div class="form-group">
+				<label>Número de Serie Personalizado</label>
+				<input type="text" class="form-control" id="device_serial" placeholder="ej: MON-TEMP-001">
+				<small class="form-text text-muted">Identificador único (dejar vacío para auto-generar)</small>
+			</div>
+			
+			<div class="well well-sm">
+				<strong>Información del Sistema:</strong><br>
+				<span id="device_chip_id">Chip ID: Cargando...</span><br>
+				<span id="device_mac">MAC: Cargando...</span>
+			</div>
+			
+			<button type="button" class="btn btn-success btn-lg btn-block" onclick="guardar_config_dispositivo()">
+				<span class="glyphicon glyphicon-floppy-disk"></span> Guardar Configuración
+			</button>
+		</div>
+	</div>
+</div>
+
+
+	<div id="cargar_admin_data" style="display:none">
+        
+        <div class="form-inline">
+            <div class="form-group">
+            	<label>Red WIFI</label>
+	            <input type="text" id="red" placeholder="Mi_Red_Wifi"/>
+            </div>
+            <div class="form-group">
+    	        <label>Clave</label>
+        	    <input type="text"  id="pass" placeholder="***********"/>
+            </div>
+        </div>
+        
+        <div class="form-inline">
+            <div class="form-group" style="display:none">
+                <h3>"Datos de gatillo"</h3>
+                <label>Ip<input type="text"  id="ip"></label>
+                <label>URI<input type="text"  id="uri"></label>
+            </div>
+            <div class="form-group" style="display:none">
+                <label>Dominio</label>
+                <input type="text"  id="Dominio" placeholder="www.nexsis.cl"/>
+            </div>
+            <div class="form-group" style="display:none">
+                <h3>"Pasword del Dispositivo"</h3>
+                <label>Clave<input type="text"  id="ClaveWIFI"/></label>
+            </div>
+            <div class="form-group" style="display:none">
+                <label>Hora en que se enviaran las marcas al servidor</label>
+                <input type="text"  id="Hora_envio_marcas" placeholder="23:00"/>
+            </div>
+        </div>
+        <div class="form-inline">
+        
+        <!--<input class="btn btn-info" type="button" value="Enviar" onClick="carga_config()"/>-->
+        </div>
+    </div>
+
+
+
+<div id="cargar_nombre_Dispositivo" style="display:none">
+	<div class="form-group">
+                <label>Nombre</label>
+                <input type="text"  id="Dnombre" placeholder="Bombilla"/>
+            </div>
+</div>
+
+
+<div id="cargar_Config_Sistema" style="display:none">
+	<div class="alert alert-info">
+		<strong>Información:</strong> Aquí puedes configurar todos los parámetros del dispositivo.
+		Los cambios se guardan en el archivo <code>config.t</code>
+	</div>
+	
+	<h4><span class="glyphicon glyphicon-signal"></span> Configuración de Red WiFi</h4>
+	<div class="form-group">
+		<label>Red WiFi (SSID)</label>
+		<input type="text" class="form-control" id="cfg_red" placeholder="Nombre de tu red WiFi">
+		<small class="form-text text-muted">Nombre de la red WiFi a la que se conectará el dispositivo</small>
+	</div>
+	
+	<div class="form-group">
+		<label>Contraseña WiFi</label>
+		<input type="text" class="form-control" id="cfg_pass" placeholder="Contraseña de la red WiFi">
+		<small class="form-text text-muted">Contraseña para conectarse a la red WiFi</small>
+	</div>
+	
+	<div class="form-group">
+		<label>Contraseña del Dispositivo (Modo AP)</label>
+		<input type="text" class="form-control" id="cfg_clave_wifi" placeholder="123456789">
+		<small class="form-text text-muted">Contraseña cuando el dispositivo crea su propia red WiFi</small>
+	</div>
+	
+	<hr>
+	
+	<h4><span class="glyphicon glyphicon-cloud-upload"></span> Configuración de Subida de Datos</h4>
+	<div class="form-group">
+		<label>Dominio del Servidor</label>
+		<input type="text" class="form-control" id="cfg_dominio" placeholder="www.ejemplo.com">
+		<small class="form-text text-muted">Dominio donde se enviarán los datos (sin http://)</small>
+	</div>
+	
+	<div class="form-group">
+		<label>Ruta (URI) en el Servidor</label>
+		<input type="text" class="form-control" id="cfg_uri" placeholder="api/datos/subir">
+		<small class="form-text text-muted">Ruta completa después del dominio (ejemplo: api/datos/subir)</small>
+	</div>
+	
+	<div class="form-group">
+		<label>Path Adicional</label>
+		<input type="text" class="form-control" id="cfg_path" placeholder="-" value="-">
+		<small class="form-text text-muted">Path adicional (usar '-' si no se necesita)</small>
+	</div>
+	
+	<div class="alert alert-success" id="url_preview" style="margin-top: 10px;">
+		<strong>URL final:</strong> Se construirá automáticamente
+	</div>
+	
+	<hr>
+	
+	<h4><span class="glyphicon glyphicon-tag"></span> Identificación</h4>
+	<div class="form-group">
+		<label>Nombre del Dispositivo</label>
+		<input type="text" class="form-control" id="cfg_nombre_disp" placeholder="Mi Dispositivo">
+		<small class="form-text text-muted">Nombre descriptivo para identificar este dispositivo</small>
+	</div>
+	
+	<div class="alert alert-warning">
+		<strong>Nota:</strong> Si modificas la red WiFi, el dispositivo intentará conectarse a la nueva red.
+		Si no puede conectarse, creará su propia red WiFi para reconfiguración.
+	</div>
+</div>
+
+<div id="cargar_Datos_Empresa" style="display:none">
+
+<div class="form-group">
+	<label>Nombre o Giro</label>
+    <input type="text"  class="form-control" id="emp_nombre">
+</div>
+
+<div class="form-group">
+	<label>Rut</label>
+    <input type="text"  class="form-control" id="emp_rut">
+</div>
+
+<h3>Direccion</h3>
+
+<div class="form-inline">
+  
+    <div class="form-group">
+        <label>Comuna</label>
+        <input type="text"  class="form-control" id="emp_comuna">
+    </div>
+    <div class="form-group">
+        <label>Calle</label>
+        <input type="text" class="form-control" id="emp_calle">
+    </div>
+</div>
+<div class="form-inline" style="margin-top: 10px;">    
+    <div class="form-group">
+		<label>Numero</label>
+    	<input type="text" class="form-control" id="emp_calle_numero">
+	</div>
+    <div class="form-group">
+        <label>Pais</label>
+        <input type="text" class="form-control" value="Chile" id="emp_pais">
+    </div>
+
+</div>
+
+
+
+<!--<br>
+<input type="button" value="Enviar" onClick="carga_config_empresa()">-->
+</div>
+
+
+<div id="cargar_Config_Temperatura" style="display:none">
+	<div class="alert alert-info">
+		<strong>🌡️ Control de Temperatura:</strong> Configura los umbrales y velocidad PWM para el control automático de ventiladores.
+	</div>
+	
+	<div class="row">
+		<div class="col-md-6">
+			<div class="panel panel-info">
+				<div class="panel-heading">
+					<h4>🔵 Temperatura Mínima</h4>
+				</div>
+				<div class="panel-body">
+					<div class="form-group">
+						<label>Temperatura (°C)</label>
+						<input type="number" class="form-control" id="temp_min" step="0.1" min="0" max="100" value="25.0">
+						<small class="form-text text-muted">
+							Cuando la temperatura esté <strong>por debajo</strong> de este valor, 
+							el ventilador se <strong>APAGARÁ</strong> automáticamente.
+						</small>
+					</div>
+				</div>
+			</div>
+		</div>
+		
+		<div class="col-md-6">
+			<div class="panel panel-warning">
+				<div class="panel-heading">
+					<h4>🟡 Temperatura Máxima</h4>
+				</div>
+				<div class="panel-body">
+					<div class="form-group">
+						<label>Temperatura (°C)</label>
+						<input type="number" class="form-control" id="temp_max" step="0.1" min="0" max="100" value="28.0">
+						<small class="form-text text-muted">
+							Cuando la temperatura esté <strong>por encima</strong> de este valor, 
+							el ventilador se <strong>ENCENDERÁ</strong> a la velocidad configurada.
+						</small>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	
+	<div class="row">
+		<div class="col-md-6">
+			<div class="panel panel-danger">
+				<div class="panel-heading">
+					<h4>🔴 Temperatura Máxima Extrema</h4>
+				</div>
+				<div class="panel-body">
+					<div class="form-group">
+						<label>Temperatura (°C)</label>
+						<input type="number" class="form-control" id="temp_max_extreme" step="0.1" min="0" max="100" value="35.0">
+						<small class="form-text text-muted">
+							Si se alcanza esta temperatura crítica, 
+							el ventilador funcionará al <strong>100% de potencia</strong> automáticamente.
+						</small>
+					</div>
+				</div>
+			</div>
+		</div>
+		
+		<div class="col-md-6">
+			<div class="panel panel-success">
+				<div class="panel-heading">
+					<h4>⚡ Velocidad PWM</h4>
+				</div>
+				<div class="panel-body">
+					<div class="form-group">
+						<label>Velocidad (0-255): <span id="speed_label">180</span> / <span id="speed_percent">70</span>%</label>
+						<input type="range" class="form-control" id="fan_speed" min="0" max="255" step="5" value="180" 
+							   style="height: 40px;">
+						<small class="form-text text-muted">
+							Velocidad del ventilador cuando se activa (entre Temp Máxima y Temp Máxima Extrema).
+						</small>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	
+	<div class="alert alert-success" style="text-align: center; font-size: 16px;">
+		<strong>📊 Lógica de Control:</strong> 
+		<br>
+		• &lt; <span id="preview_min">25.0</span>°C → Ventilador <strong>APAGADO</strong> (0%)
+		<br>
+		• <span id="preview_min">25.0</span>°C - <span id="preview_max">28.0</span>°C → Zona de <strong>Histéresis</strong> (mantiene estado)
+		<br>
+		• ≥ <span id="preview_max">28.0</span>°C → Ventilador a <strong><span id="preview_speed">70</span>%</strong>
+		<br>
+		• ≥ <span id="preview_extreme">35.0</span>°C → <strong>MODO EXTREMO</strong> - Ventilador al <strong>100%</strong> 🔥
+	</div>
+	
+	<div class="alert alert-warning">
+		<strong>⚙️ Control PWM:</strong><br>
+		• El ventilador usa control PWM (0-255) para ajustar la velocidad<br>
+		• En modo normal: usa la velocidad configurada<br>
+		• En modo extremo: automáticamente pasa a 100% (255)<br>
+	</div>
+	
+	<div class="panel panel-default">
+		<div class="panel-heading">
+			<h4>🔍 Información Actual del Sistema</h4>
+		</div>
+		<div class="panel-body">
+			<div class="row">
+				<div class="col-md-4">
+					<strong>Temperatura Actual:</strong>
+					<h3 id="temp_actual_display">-- °C</h3>
+				</div>
+				<div class="col-md-4">
+					<strong>Estado Ventilador:</strong>
+					<h3 id="fan_estado_display">--</h3>
+				</div>
+				<div class="col-md-4">
+					<strong>Modo:</strong>
+					<h3 id="modo_display">Normal</h3>
+				</div>
+			</div>
+			<button type="button" class="btn btn-info btn-block" onclick="actualizar_info_temperatura()">
+				<span class="glyphicon glyphicon-refresh"></span> Actualizar Información
+			</button>
+		</div>
+	</div>
+	
+	<hr>
+	
+	<button type="button" class="btn btn-success btn-lg btn-block" onclick="guardar_config_temperatura()">
+		<span class="glyphicon glyphicon-floppy-disk"></span> Guardar Configuración de Temperatura
+	</button>
+	
+	<a href="/monitor.html" class="btn btn-primary btn-lg btn-block" style="margin-top: 10px;">
+		<span class="glyphicon glyphicon-dashboard"></span> Ir al Monitor en Tiempo Real
+	</a>
+</div>
+
+</div>
+
+
+<div id="inicio">
+<script>
+$(function(){
+	//var ModaL=$("#modal")[0];
+	$(".rwp").hide();
+	$(".rwp0").show();
+	$("#psb").css('width','20%').html('20%  Completo');
+	});
+</script>
+<div class="container-fluid">
+<div class="panel panel-primary">
+  <div class="panel-heading">
+    <h3 class="panel-title">Bienvenido</h3>
+    <div class="btn btn-info" style="position:absolute; float:right; right:25px; margin-top:-24px;" onClick="$('.panel_conf').toggle(200);" ssa="verificar_Archivo_de_configuracion();">
+    <span class="glyphicon glyphicon glyphicon-cog" aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="panel-body">
+    <h3>Configuracion:</h3>
+    
+    <!-- Enlace al Monitor de Temperatura -->
+    <div class="row" style="margin-bottom: 20px;">
+      <div class="col-md-12">
+        <a href="/monitor.html" class="btn btn-success btn-lg btn-block" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none;">
+          <span class="glyphicon glyphicon-dashboard" aria-hidden="true"></span>
+          <strong>Monitor de Temperatura en Tiempo Real</strong>
+        </a>
+        <p class="text-center text-muted" style="margin-top: 5px;">
+          <small>Ver gráficos, configurar umbrales y controlar ventiladores</small>
+        </p>
+      </div>
+    </div>
+    
+<div class="row rwp rwp0">    
+    <div class="progress">
+  <div id="psb" class="progress-bar progress-bar-success progress-bar-striped" role="progressbar"
+  aria-valuenow="100" aria-valuemin="0" aria-valuemax="100" style="width:10%">
+    10% Completo
+  </div>
+</div>
+</div>
+
+<div class="row rwp rwp1">
+	<div class="col-lg-1 col-md-2">
+	    <h3>Paso 1</h3>
+     </div>
+     <div class="col-lg-1 col-md-2">   
+     <div class="botoncheck"></div>
+     </div>
+     <div class="col-lg-10 mnsg" >   
+		<button class="btn btn-info boton">agregar red WIFI</button>
+     </div>
+</div>
+<div class="row rwp rwp2">
+	<div class="col-lg-1 col-md-2">
+    	<h3>Paso 2 </h3>
+	 </div>
+     <div class="col-lg-1 col-md-2">
+    <div class="botoncheck"></div>
+    </div>
+    <div class="col-lg-10 mnsg" >   
+		<button class="btn btn-info boton">Datos de la Empresa</button>
+     </div>
+    
+  </div>
+  
+ <div class="row rwp rwp2b">
+	<div class="col-lg-1 col-md-2">
+    	<h3>Paso 2B</h3>
+	 </div>
+     <div class="col-lg-1 col-md-2">
+    <div class="botoncheck"></div>
+    </div>
+    <div class="col-lg-10 mnsg" >   
+		<button class="btn btn-warning boton" onclick="mostrar_config_dispositivo()">
+			<span class="glyphicon glyphicon-tag"></span> Identificación del Dispositivo
+		</button>
+     </div>
+    
+  </div>
+  
+ <div class="row rwp rwp3">
+	<div class="col-lg-1 col-md-2">
+    	<h3>Paso 3 </h3>
+	 </div>
+     <div class="col-lg-1 col-md-2">
+    <div class="botoncheck"></div>
+    </div>
+    <div class="col-lg-10 mnsg" >   
+	<a href="http://nexsis.cl/SIMA?sist=123654789" target="_blank">Click aqui para acceder al sistema en linea</a> 
+     </div>
+    
+  </div>
+   
+</div>
+
+</div>
+
+</div>
+
+</div> <!--FIN DATOS FORMS-->
+<div class="row">
+    <div id="R">
+    </div>
+</div>
+<!--<a href="controlNec"><button>Control</button></a>
+<a href="Lectura"><button>Lectura</button></a>
+<a href="ver_dir"><button>Ver Archivos</button></a>
+<a href="reset.html"><button>Reset al Dispositivo</button></a>
+<a href="socket1On"><button>ON</button></a>&nbsp;<a href="socket1Off"><button>OFF</button></a>
+<a href="controlNec"><button>Control</button></a>-->
+<div class="modal fade" id="modal" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+        <h4 class="modal-title">Modal title</h4>
+      </div>
+      <div class="modal-body">
+        <p>One fine body&hellip;</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary modal-salvar">Salvar</button>
+      </div>
+    </div><!-- /.modal-content -->
+  </div><!-- /.modal-dialog -->
+</div><!-- /.modal -->
+
+<!--<div class="btn btn-mini btn-default" onClick="edita_usu()">Editar</div>-->
+</body>
+</html>

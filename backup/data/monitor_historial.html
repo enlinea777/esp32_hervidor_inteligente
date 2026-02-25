@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor de Temperatura - ACNXD</title>
+    
+    <!-- Bootstrap 5 CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    
+    <!-- Moment.js para manejo de fechas -->
+    <script src="https://cdn.jsdelivr.net/npm/moment@2.29.4/moment.min.js"></script>
+    
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .dashboard-card {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            padding: 25px;
+            margin-bottom: 20px;
+            animation: fadeIn 0.5s;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .metric-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 15px;
+            transition: transform 0.3s;
+        }
+        
+        .metric-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .metric-value {
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        
+        .metric-label {
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+        
+        .status-on {
+            background: #10b981;
+            color: white;
+        }
+        
+        .status-off {
+            background: #6b7280;
+            color: white;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+        }
+        
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 400px;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 50px;
+        }
+        
+        .loading i {
+            font-size: 3rem;
+            color: #667eea;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+        
+        .alert-custom {
+            border-radius: 10px;
+            border: none;
+        }
+        
+        .header-title {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .header-title h1 {
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <!-- Header -->
+        <div class="header-title">
+            <h1><i class="fas fa-thermometer-half"></i> Monitor de Temperatura</h1>
+            <p class="lead">Control Automático de Ventiladores - Sistema ACNXD</p>
+        </div>
+        
+        <!-- Metrics Cards -->
+        <div class="row">
+            <div class="col-md-3 col-sm-6">
+                <div class="metric-card">
+                    <i class="fas fa-temperature-high fa-2x"></i>
+                    <div class="metric-value" id="currentTemp">--</div>
+                    <div class="metric-label">Temperatura Actual</div>
+                </div>
+            </div>
+            
+            <div class="col-md-3 col-sm-6">
+                <div class="metric-card">
+                    <i class="fas fa-fan fa-2x"></i>
+                    <div class="metric-value">
+                        <span class="status-badge" id="fanStatus">OFF</span>
+                    </div>
+                    <div class="metric-label">Estado Ventiladores</div>
+                </div>
+            </div>
+            
+            <div class="col-md-3 col-sm-6">
+                <div class="metric-card">
+                    <i class="fas fa-arrow-down fa-2x"></i>
+                    <div class="metric-value" id="tempMin">--</div>
+                    <div class="metric-label">Umbral Mínimo</div>
+                </div>
+            </div>
+            
+            <div class="col-md-3 col-sm-6">
+                <div class="metric-card">
+                    <i class="fas fa-arrow-up fa-2x"></i>
+                    <div class="metric-value" id="tempMax">--</div>
+                    <div class="metric-label">Umbral Máximo</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Configuration Card -->
+        <div class="row">
+            <div class="col-lg-4">
+                <div class="dashboard-card">
+                    <h4><i class="fas fa-cog"></i> Configuración</h4>
+                    <hr>
+                    
+                    <form id="configForm">
+                        <div class="mb-3">
+                            <label class="form-label">
+                                <i class="fas fa-temperature-low"></i> Temperatura Mínima (°C)
+                            </label>
+                            <input type="number" class="form-control" id="inputMin" 
+                                   step="0.5" min="0" max="100" required>
+                            <small class="text-muted">Temperatura para apagar ventiladores</small>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label">
+                                <i class="fas fa-temperature-high"></i> Temperatura Máxima (°C)
+                            </label>
+                            <input type="number" class="form-control" id="inputMax" 
+                                   step="0.5" min="0" max="100" required>
+                            <small class="text-muted">Temperatura para encender ventiladores</small>
+                        </div>
+                        
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="fas fa-save"></i> Guardar Configuración
+                        </button>
+                    </form>
+                    
+                    <hr>
+                    
+                    <h5><i class="fas fa-info-circle"></i> Información del Sistema</h5>
+                    <div class="small">
+                        <p class="mb-1"><strong>Uptime:</strong> <span id="uptime">--</span></p>
+                        <p class="mb-1"><strong>WiFi RSSI:</strong> <span id="rssi">--</span> dBm</p>
+                        <p class="mb-1"><strong>Memoria Libre:</strong> <span id="freeHeap">--</span> KB</p>
+                        <p class="mb-1"><strong>Disco Libre:</strong> <span id="diskFree">--</span> KB</p>
+                        <p class="mb-1"><strong>Errores:</strong> <span id="errors">--</span></p>
+                    </div>
+                    
+                    <hr>
+                    
+                    <button class="btn btn-info w-100 mb-2" onclick="refreshData()">
+                        <i class="fas fa-sync-alt"></i> Actualizar Datos
+                    </button>
+                    
+                    <button class="btn btn-danger w-100 mb-2" onclick="clearLog()">
+                        <i class="fas fa-trash"></i> Borrar Histórico
+                    </button>
+                    
+                    <button class="btn btn-secondary w-100" onclick="location.href='/'">
+                        <i class="fas fa-home"></i> Ir a Inicio
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Charts -->
+            <div class="col-lg-8">
+                <div class="dashboard-card">
+                    <h4><i class="fas fa-chart-line"></i> Gráfico de Temperatura</h4>
+                    <hr>
+                    <div class="chart-container">
+                        <canvas id="tempChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="dashboard-card">
+                    <h4><i class="fas fa-history"></i> Eventos Recientes</h4>
+                    <hr>
+                    <div id="eventLog" class="small" style="max-height: 300px; overflow-y: auto;">
+                        <div class="loading">
+                            <i class="fas fa-spinner"></i>
+                            <p>Cargando eventos...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- App Script -->
+    <script>
+        let tempChart;
+        
+        // Inicializar al cargar la página
+        document.addEventListener('DOMContentLoaded', function() {
+            initChart();
+            loadStatus();
+            loadLogData();
+        });
+        
+        // Formulario de configuración
+        document.getElementById('configForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const min = document.getElementById('inputMin').value;
+            const max = document.getElementById('inputMax').value;
+            
+            if (parseFloat(min) >= parseFloat(max)) {
+                alert('La temperatura mínima debe ser menor que la máxima');
+                return;
+            }
+            
+            fetch(`/set_valores?min=${min}&max=${max}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'ok') {
+                        showAlert('Configuración guardada correctamente', 'success');
+                        loadStatus();
+                    } else {
+                        showAlert('Error guardando configuración', 'danger');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    showAlert('Error de conexión', 'danger');
+                });
+        });
+        
+        function initChart() {
+            const ctx = document.getElementById('tempChart').getContext('2d');
+            
+            tempChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: 'Temperatura (°C)',
+                            data: [],
+                            borderColor: 'rgb(255, 99, 132)',
+                            backgroundColor: 'rgba(255, 99, 132, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        },
+                        {
+                            label: 'Umbral Máximo',
+                            data: [],
+                            borderColor: 'rgb(255, 159, 64)',
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            fill: false
+                        },
+                        {
+                            label: 'Umbral Mínimo',
+                            data: [],
+                            borderColor: 'rgb(54, 162, 235)',
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                        },
+                        title: {
+                            display: true,
+                            text: 'Histórico de Temperatura'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: 'Temperatura (°C)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Tiempo'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        function loadStatus() {
+            fetch('/status')
+                .then(response => response.json())
+                .then(data => {
+                    // Actualizar métricas
+                    document.getElementById('currentTemp').textContent = data.temperatura.toFixed(1) + '°C';
+                    document.getElementById('tempMin').textContent = data.temp_min.toFixed(1) + '°C';
+                    document.getElementById('tempMax').textContent = data.temp_max.toFixed(1) + '°C';
+                    
+                    // Estado ventiladores
+                    const fanStatus = document.getElementById('fanStatus');
+                    if (data.ventiladores) {
+                        fanStatus.textContent = 'ON';
+                        fanStatus.className = 'status-badge status-on';
+                    } else {
+                        fanStatus.textContent = 'OFF';
+                        fanStatus.className = 'status-badge status-off';
+                    }
+                    
+                    // Información del sistema
+                    document.getElementById('uptime').textContent = formatUptime(data.uptime);
+                    document.getElementById('rssi').textContent = data.wifi_rssi;
+                    document.getElementById('freeHeap').textContent = (data.free_heap / 1024).toFixed(1);
+                    document.getElementById('diskFree').textContent = (data.disk_free / 1024).toFixed(1);
+                    document.getElementById('errors').textContent = data.errores;
+                    
+                    // Actualizar campos de entrada
+                    document.getElementById('inputMin').value = data.temp_min;
+                    document.getElementById('inputMax').value = data.temp_max;
+                })
+                .catch(error => {
+                    console.error('Error cargando estado:', error);
+                });
+        }
+        
+        function loadLogData() {
+            fetch('/temp_log.txt')
+                .then(response => response.text())
+                .then(rawData => {
+                    const logData = parseLogFile(rawData);
+                    updateChart(logData);
+                    updateEventLog(logData);
+                })
+                .catch(error => {
+                    console.error('Error cargando log:', error);
+                });
+        }
+        
+        function parseLogFile(rawText) {
+            const lines = rawText.split('\n');
+            const data = [];
+            
+            lines.forEach(line => {
+                line = line.trim();
+                if (line.length === 0) return;
+                
+                const parts = line.split(',');
+                if (parts.length < 3) return;
+                
+                const timestamp = parseInt(parts[0]);
+                const field2 = parts[1];
+                const field3 = parts[2];
+                
+                if (field2 === 'EVENT' || field2 === 'MANUAL' || field2 === 'AUTO_MODE' || field2 === 'CONFIG_CHANGE') {
+                    // Es un evento
+                    data.push({
+                        time: timestamp,
+                        type: 'event',
+                        event: field3,
+                        eventType: field2
+                    });
+                } else {
+                    // Es temperatura: timestamp,temp,fanState
+                    data.push({
+                        time: timestamp,
+                        type: 'temp',
+                        temp: parseFloat(field2),
+                        fans: parseInt(field3)
+                    });
+                }
+            });
+            
+            return data;
+        }
+        
+        function updateChart(logData) {
+            // Filtrar solo datos de temperatura
+            const tempData = logData.filter(entry => entry.type === 'temp');
+            
+            // Tomar últimos 100 puntos para no saturar el gráfico
+            const maxPoints = 100;
+            const startIdx = Math.max(0, tempData.length - maxPoints);
+            const recentData = tempData.slice(startIdx);
+            
+            // Preparar datos
+            const labels = recentData.map(entry => formatTime(entry.time));
+            const temps = recentData.map(entry => entry.temp);
+            
+            // Obtener umbrales actuales
+            const tempMin = parseFloat(document.getElementById('tempMin').textContent);
+            const tempMax = parseFloat(document.getElementById('tempMax').textContent);
+            
+            const minLine = new Array(labels.length).fill(tempMin);
+            const maxLine = new Array(labels.length).fill(tempMax);
+            
+            // Actualizar gráfico
+            tempChart.data.labels = labels;
+            tempChart.data.datasets[0].data = temps;
+            tempChart.data.datasets[1].data = maxLine;
+            tempChart.data.datasets[2].data = minLine;
+            tempChart.update('none'); // Sin animación para mejor rendimiento
+        }
+        
+        function updateEventLog(logData) {
+            const eventLogDiv = document.getElementById('eventLog');
+            
+            // Filtrar eventos
+            const events = logData.filter(entry => entry.type === 'event');
+            
+            if (events.length === 0) {
+                eventLogDiv.innerHTML = '<p class="text-muted">No hay eventos registrados</p>';
+                return;
+            }
+            
+            // Mostrar últimos 20 eventos
+            const recentEvents = events.slice(-20).reverse();
+            
+            let html = '<div class="list-group">';
+            recentEvents.forEach(event => {
+                const time = formatTime(event.time);
+                let icon, color, text;
+                
+                // Interpretar el evento según el tipo
+                const eventStr = event.event.toLowerCase();
+                const eventType = event.eventType || 'EVENT';
+                
+                if (eventType === 'MANUAL') {
+                    icon = 'fa-hand-pointer';
+                    color = 'warning';
+                    text = 'Control Manual: ' + event.event;
+                } else if (eventType === 'AUTO_MODE') {
+                    icon = 'fa-sync-alt';
+                    color = 'info';
+                    text = 'Modo Automático Reactivado';
+                } else if (eventType === 'CONFIG_CHANGE') {
+                    icon = 'fa-cog';
+                    color = 'info';
+                    text = 'Configuración actualizada: ' + event.event;
+                } else if (eventStr.includes('kick_start') || eventStr.includes('kick-start')) {
+                    icon = 'fa-rocket';
+                    color = 'warning';
+                    text = 'Kick-Start Iniciado';
+                } else if (eventStr.includes('fan_on') || eventStr.includes('encendido')) {
+                    icon = 'fa-fan';
+                    color = 'success';
+                    text = 'Ventiladores encendidos';
+                } else if (eventStr.includes('fan_off') || eventStr.includes('apagado')) {
+                    icon = 'fa-power-off';
+                    color = 'secondary';
+                    text = 'Ventiladores apagados';
+                } else if (eventStr.includes('speed_change')) {
+                    icon = 'fa-tachometer-alt';
+                    color = 'primary';
+                    text = 'Cambio de velocidad';
+                } else {
+                    icon = 'fa-info-circle';
+                    color = 'primary';
+                    text = event.event;
+                }
+                
+                html += `
+                    <div class="list-group-item list-group-item-action">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1">
+                                <i class="fas ${icon} text-${color}"></i> ${text}
+                            </h6>
+                            <small class="text-muted">${time}</small>
+                        </div>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            
+            eventLogDiv.innerHTML = html;
+        }
+        
+        function formatTime(millis) {
+            const seconds = Math.floor(millis / 1000);
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            const secs = seconds % 60;
+            
+            return `${pad(hours)}:${pad(minutes)}:${pad(secs)}`;
+        }
+        
+        function formatUptime(millis) {
+            const seconds = Math.floor(millis / 1000);
+            const days = Math.floor(seconds / 86400);
+            const hours = Math.floor((seconds % 86400) / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            
+            if (days > 0) {
+                return `${days}d ${hours}h ${minutes}m`;
+            } else if (hours > 0) {
+                return `${hours}h ${minutes}m`;
+            } else {
+                return `${minutes}m`;
+            }
+        }
+        
+        function pad(num) {
+            return num.toString().padStart(2, '0');
+        }
+        
+        function clearLog() {
+            if (!confirm('¿Estás seguro de borrar todo el histórico?')) {
+                return;
+            }
+            
+            fetch('/clear_log')
+                .then(response => response.json())
+                .then(data => {
+                    showAlert('Histórico borrado correctamente', 'success');
+                    loadLogData();
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    showAlert('Error borrando histórico', 'danger');
+                });
+        }
+        
+        function showAlert(message, type) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type} alert-dismissible fade show alert-custom`;
+            alertDiv.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+            
+            document.querySelector('.container-fluid').insertBefore(
+                alertDiv, 
+                document.querySelector('.row')
+            );
+            
+            setTimeout(() => {
+                alertDiv.remove();
+            }, 5000);
+        }
+        
+        function refreshData() {
+            loadStatus();
+            loadLogData();
+            showAlert('Datos actualizados', 'info');
+        }
+    </script>
+</body>
+</html>
